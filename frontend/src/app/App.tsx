@@ -35,7 +35,8 @@ import type {
 import "./app.css";
 
 const projectStorageKey = "selectiq.projectId";
-const galleryCapacity = 30;
+// The kiosk default; the server's configured limit replaces it once a project reports it.
+const defaultGalleryCapacity = Number(import.meta.env.VITE_SELECTIQ_MAX_GALLERY_SIZE) || 30;
 const defaultMinGallerySize = 10;
 
 export function App() {
@@ -49,6 +50,7 @@ export function App() {
   const [batchSummary, setBatchSummary] = useState<string | null>(null);
   const [selectionNotice, setSelectionNotice] = useState<string | null>(null);
   const [minGallerySize, setMinGallerySize] = useState(defaultMinGallerySize);
+  const [galleryCapacity, setGalleryCapacity] = useState(defaultGalleryCapacity);
   const [recentProjects, setRecentProjects] = useState<ProjectSummary[] | null>(null);
   const [recentError, setRecentError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -85,6 +87,7 @@ export function App() {
   function applyStatus(status: ProjectStatus) {
     setAcceptedCount(status.acceptedCount);
     if (typeof status.minGallerySize === "number") setMinGallerySize(status.minGallerySize);
+    if (typeof status.maxGallerySize === "number") setGalleryCapacity(status.maxGallerySize);
     setFailures(status.failures);
     setPrompt(status.prompt ?? "");
     setTarget(status.target?.toString() ?? "");
@@ -213,6 +216,7 @@ export function App() {
       const result = await uploadPhotos(activeProjectId, selectedFiles);
       setAcceptedCount(result.acceptedCount);
       if (typeof result.minGallerySize === "number") setMinGallerySize(result.minGallerySize);
+      if (typeof result.maxGallerySize === "number") setGalleryCapacity(result.maxGallerySize);
       setFailures((current) => [...current, ...result.rejected]);
       setBatchSummary(
         `${result.batchAcceptedCount} accepted, ${result.batchRejectedCount} rejected in this upload.`,

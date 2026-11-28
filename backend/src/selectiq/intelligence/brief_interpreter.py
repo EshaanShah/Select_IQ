@@ -1,10 +1,19 @@
-"""A-04: interpret a creative brief with a generative model and turn it into guided scores.
+"""A-04/B-01: interpret a creative brief with a generative model and turn it into guided scores.
 
 The generative model never ranks photographs directly. It returns short visual descriptors
-and optional per-photo notes; descriptors are embedded with the same CLIP text encoder used
-in A-03, and every photograph's guided score is an auditable sum of those similarities plus
-a fixed note adjustment. Any failure is persisted as a failed interpretation and ranking
-falls back to plain CLIP brief relevance.
+(the project rubric) and optional per-photo notes; descriptors are embedded with the same
+CLIP text encoder used in A-03, and every photograph's guided score is an auditable sum of
+those similarities plus a fixed note adjustment. Any failure is persisted as a failed
+interpretation and ranking falls back to plain CLIP brief relevance.
+
+A gallery that fits one request (36 photos: three contact sheets of twelve) is interpreted
+in one combined call, exactly as in the Alpha. A larger gallery is interpreted once into a
+rubric from representative photos, then reviewed in bounded, similarity-aware batches that
+return only notes against that rubric (see review_batches.py and
+docs/decisions/2026-11-28-b01-batched-gallery-review.md). If any batch fails, the
+interpretation is "partial": the rubric still scores every photograph, but notes from all
+batches are withheld so batch boundaries never decide the winners, and a retry re-runs only
+the failed batches.
 """
 
 import hashlib
@@ -13,17 +22,41 @@ import re
 import time
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
+from threading import Lock
 from uuid import uuid4
 
 import numpy as np
 
 from selectiq.domain.enums import ProcessingState
-from selectiq.domain.models import BriefInterpretation, GuidedScore, Photograph, PhotoNote
-from selectiq.infrastructure.contact_sheet import ContactSheetError, build_contact_sheets
+from selectiq.domain.models import (
+    BriefInterpretation,
+    GuidedScore,
+    Photograph,
+    PhotoNote,
+    ReviewBatch,
+)
+from selectiq.infrastructure.contact_sheet import (
+    PHOTOS_PER_SHEET,
+    ContactSheetError,
+    build_contact_sheets,
+)
 from selectiq.infrastructure.embedding_cache import NumpyEmbeddingCache
 from selectiq.infrastructure.model_adapters import VisualEncoder
 from selectiq.infrastructure.project_repository import ProjectRepository
-from selectiq.infrastructure.reasoners import BriefReasoner, ReasonerError, ReasonerRequest
+from selectiq.infrastructure.reasoners import (
+    MAX_IMAGES_PER_REQUEST,
+    BriefReasoner,
+    ReasonerError,
+    ReasonerRequest,
+    ReasonerResponse,
+    Rubric,
+)
+from selectiq.intelligence.review_batches import (
+    BatchCandidate,
+    ReviewPlan,
+    merge_review_notes,
+    plan_review_batches,
+)
 
 NOTE_WEIGHT = 0.05
 MAX_POSITIVE = 6
@@ -33,6 +66,9 @@ MAX_DESCRIPTOR_CHARS = 100
 MAX_SUMMARY_CHARS = 1000
 MAX_REASON_CHARS = 400
 EFFECTS = {"boost": NOTE_WEIGHT, "penalize": -NOTE_WEIGHT}
+# The most photos one Groq request can show: three contact sheets of twelve.
+REQUEST_CAPACITY = PHOTOS_PER_SHEET * MAX_IMAGES_PER_REQUEST
+GUIDANCE_STATUSES = ("completed", "partial")
 
 
 class InterpretationError(ValueError):
@@ -121,8 +157,47 @@ def parse_interpretation(raw: str, labels: Mapping[str, str]) -> ParsedInterpret
     summary = _text(body["summary"], "summary", MAX_SUMMARY_CHARS)
     positive = _descriptors(body["positive_descriptors"], "positive_descriptors", 1, MAX_POSITIVE)
     negative = _descriptors(body["negative_descriptors"], "negative_descriptors", 0, MAX_NEGATIVE)
+    return ParsedInterpretation(summary, positive, negative, _notes(body["photo_notes"], labels))
 
-    notes_value = body["photo_notes"]
+
+def parse_rubric(raw: str) -> Rubric:
+    """Validate a rubric completion: the full schema without per-photo notes."""
+    body = _json_object(raw)
+    required = {"summary", "positive_descriptors", "negative_descriptors"}
+    if missing := required - body.keys():
+        raise InterpretationError(
+            "schema_violation", f"Missing fields: {', '.join(sorted(missing))}."
+        )
+    return Rubric(
+        summary=_text(body["summary"], "summary", MAX_SUMMARY_CHARS),
+        positive_descriptors=_descriptors(
+            body["positive_descriptors"], "positive_descriptors", 1, MAX_POSITIVE
+        ),
+        negative_descriptors=_descriptors(
+            body["negative_descriptors"], "negative_descriptors", 0, MAX_NEGATIVE
+        ),
+    )
+
+
+def parse_review_notes(raw: str, labels: Mapping[str, str]) -> tuple[PhotoNote, ...]:
+    """Validate one review batch; labels outside the batch or repeated labels are rejected."""
+    body = _json_object(raw)
+    if "photo_notes" not in body:
+        raise InterpretationError("schema_violation", "Missing fields: photo_notes.")
+    return _notes(body["photo_notes"], labels)
+
+
+def _json_object(raw: str) -> dict:
+    try:
+        body = json.loads(_strip_wrappers(raw or ""))
+    except json.JSONDecodeError as error:
+        raise InterpretationError("malformed_output", "The model did not return JSON.") from error
+    if not isinstance(body, dict):
+        raise InterpretationError("malformed_output", "The model did not return a JSON object.")
+    return body
+
+
+def _notes(notes_value: object, labels: Mapping[str, str]) -> tuple[PhotoNote, ...]:
     if not isinstance(notes_value, list):
         raise InterpretationError("schema_violation", "photo_notes must be a list.")
     notes: list[PhotoNote] = []
@@ -145,7 +220,7 @@ def parse_interpretation(raw: str, labels: Mapping[str, str]) -> ParsedInterpret
         if any(existing.photo_id == photo_id for existing in notes):
             raise InterpretationError("schema_violation", f"{label} has more than one note.")
         notes.append(PhotoNote(photo_id, note["effect"], _text(note["reason"], "reason", MAX_REASON_CHARS)))
-    return ParsedInterpretation(summary, positive, negative, tuple(notes))
+    return tuple(notes)
 
 
 def compute_guided_scores(
@@ -202,6 +277,8 @@ class BriefInterpreter:
         self.encoder = encoder
         self.reasoner = reasoner
         self.max_provider_calls = max_provider_calls
+        self._progress: dict[str, tuple[int, int, int]] = {}
+        self._progress_lock = Lock()
 
     @staticmethod
     def label_photos(photos: Sequence[Photograph]) -> dict[str, Photograph]:
@@ -224,7 +301,7 @@ class BriefInterpreter:
             project
             and project.brief
             and latest
-            and latest.status == "completed"
+            and latest.status in GUIDANCE_STATUSES
             and latest.prompt_hash == prompt_hash(project.brief.original_text)
         )
 
@@ -241,32 +318,41 @@ class BriefInterpreter:
             "model_name": self.reasoner.model_name,
         }
 
-        def fail(code: str, message: str, called: bool, **extra) -> BriefInterpretation:
+        def fail(code: str, message: str, called: bool, calls: int | None = None, **extra):
             interpretation = BriefInterpretation(
                 **record,
                 status="failed",
                 provider_called=called,
                 error_code=code,
                 error_message=message,
+                provider_calls=calls if calls is not None else int(called),
                 **extra,
             )
             self.repository.save_interpretation(interpretation, [])
             return interpretation
 
-        if self.repository.provider_call_count(project_id) >= self.max_provider_calls:
+        used = self.repository.provider_call_count(project_id)
+        if used >= self.max_provider_calls:
             return fail(
                 "request_limit_reached",
                 f"This project already used its {self.max_provider_calls} model requests.",
                 called=False,
             )
-        labeled = self.label_photos(self.analyzed_photos(project_id))
-        if not labeled:
+        analyzed = self.analyzed_photos(project_id)
+        if not analyzed:
             return fail("no_analyzed_photos", "No analyzed photographs are available.", False)
         relevance = {
             photo.id: feature.brief_relevance
-            for photo in labeled.values()
+            for photo in analyzed
             if (feature := self.repository.get_feature(photo.id)) is not None
         }
+        target = project.target_count or len(analyzed)
+        if len(analyzed) > REQUEST_CAPACITY:
+            return self._run_batched(
+                project_id, brief, target, analyzed, relevance, record, used, fail
+            )
+
+        labeled = self.label_photos(analyzed)
         try:
             sheets = build_contact_sheets([(label, p.working_path) for label, p in labeled.items()])
         except (ContactSheetError, OSError) as error:
@@ -274,7 +360,7 @@ class BriefInterpreter:
 
         request = ReasonerRequest(
             brief=brief,
-            target=project.target_count or len(labeled),
+            target=target,
             photos=tuple((label, relevance.get(photo.id)) for label, photo in labeled.items()),
             contact_sheets=tuple(sheets),
         )
@@ -310,10 +396,238 @@ class BriefInterpreter:
             positive_descriptors=parsed.positive_descriptors,
             negative_descriptors=parsed.negative_descriptors,
             photo_notes=parsed.photo_notes,
+            provider_calls=1,
             **usage,
         )
         self.repository.save_interpretation(interpretation, scores)
         return interpretation
+
+    def plan(self, photos: Sequence[Photograph]) -> ReviewPlan:
+        """Similarity-aware review batches; deterministic for the same stored evidence."""
+        candidates = []
+        for photo in photos:
+            feature = self.repository.get_feature(photo.id)
+            vector = (
+                self.cache.load(feature.embedding_path, feature.embedding_dimension)
+                if feature is not None
+                else None
+            )
+            candidates.append(
+                BatchCandidate(
+                    photo.id, (photo.original_filename, photo.content_hash), photo.content_hash,
+                    vector,
+                )
+            )
+        return plan_review_batches(candidates, REQUEST_CAPACITY)
+
+    def review_progress(self, project_id: str) -> tuple[int, int, int] | None:
+        """(completed, failed, total) review batches while a batched review is running."""
+        with self._progress_lock:
+            return self._progress.get(project_id)
+
+    def _run_batched(self, project_id, brief, target, analyzed, relevance, record, used, fail):
+        photos = {photo.id: photo for photo in analyzed}
+        plan = self.plan(analyzed)
+        previous = self.repository.latest_interpretation(project_id)
+        resuming = (
+            previous is not None
+            and previous.status == "partial"
+            and previous.prompt_hash == record["prompt_hash"]
+            and tuple(batch.photo_ids for batch in previous.batches) == plan.batches
+        )
+        pending = (
+            [batch.index for batch in previous.batches if batch.status != "completed"]
+            if resuming
+            else list(range(len(plan.batches)))
+        )
+        needed = len(pending) + (0 if resuming else 1)
+        remaining = self.max_provider_calls - used
+        if needed > remaining:
+            return fail(
+                "request_limit_reached",
+                f"Reviewing {len(analyzed)} photos needs {needed} Groq requests "
+                f"({'retrying failed batches' if resuming else '1 rubric + '}"
+                f"{'' if resuming else f'{len(plan.batches)} review batches'}), but only "
+                f"{remaining} of this project's {self.max_provider_calls} remain. Raise "
+                "SELECTIQ_REASONER_MAX_REQUESTS_PER_PROJECT or analyze fewer photos.",
+                called=False,
+            )
+
+        calls = 0
+        if resuming:
+            rubric = Rubric(
+                previous.summary or "", previous.positive_descriptors, previous.negative_descriptors
+            )
+            rubric_usage = {
+                "raw_response": previous.raw_response,
+                "duration_ms": 0,
+                "input_tokens": 0,
+                "output_tokens": 0,
+            }
+        else:
+            labeled = {
+                f"P{index:02d}": photos[photo_id]
+                for index, photo_id in enumerate(plan.representatives(REQUEST_CAPACITY), start=1)
+            }
+            try:
+                sheets = build_contact_sheets([(label, p.working_path) for label, p in labeled.items()])
+            except (ContactSheetError, OSError) as error:
+                return fail("contact_sheet_failed", str(error), called=False)
+            request = ReasonerRequest(
+                brief=brief,
+                target=target,
+                photos=tuple((label, relevance.get(p.id)) for label, p in labeled.items()),
+                contact_sheets=tuple(sheets),
+                mode="rubric",
+                gallery_size=len(analyzed),
+            )
+            started = time.monotonic()
+            calls = 1
+            try:
+                response = self.reasoner.interpret(request)
+                rubric = parse_rubric(response.content)
+            except ReasonerError as error:
+                return fail(error.code, str(error), True, duration_ms=_elapsed(started))
+            except InterpretationError as error:
+                return fail(error.code, str(error), True, duration_ms=_elapsed(started),
+                            raw_response=response.content)
+            except Exception as error:  # noqa: BLE001 - never let a provider bug look like success
+                return fail("provider_error", str(error) or "The model call failed.", True,
+                            duration_ms=_elapsed(started))
+            rubric_usage = {
+                "raw_response": response.content,
+                "duration_ms": _elapsed(started),
+                "input_tokens": response.input_tokens,
+                "output_tokens": response.output_tokens,
+            }
+
+        batches: dict[int, ReviewBatch] = (
+            {batch.index: batch for batch in previous.batches if batch.status == "completed"}
+            if resuming
+            else {}
+        )
+        total = len(plan.batches)
+        self._set_progress(project_id, batches.values(), total)
+        try:
+            for index in pending:
+                batch, called = self._review_batch(
+                    brief, target, rubric, index, total, plan.batches[index], photos, relevance,
+                    len(analyzed),
+                )
+                calls += int(called)
+                batches[index] = batch
+                self._set_progress(project_id, batches.values(), total)
+        finally:
+            with self._progress_lock:
+                self._progress.pop(project_id, None)
+
+        ordered = tuple(batches[index] for index in range(total))
+        failed = [batch for batch in ordered if batch.status != "completed"]
+        notes = (
+            ()
+            if failed
+            else merge_review_notes((batch.index, batch.notes) for batch in ordered)
+        )
+        usage = {
+            "raw_response": rubric_usage["raw_response"],
+            "duration_ms": (rubric_usage["duration_ms"] or 0)
+            + sum(batch.duration_ms or 0 for batch in ordered if batch.index in pending),
+            "input_tokens": _total(
+                [rubric_usage["input_tokens"]]
+                + [batch.input_tokens for batch in ordered if batch.index in pending]
+            ),
+            "output_tokens": _total(
+                [rubric_usage["output_tokens"]]
+                + [batch.output_tokens for batch in ordered if batch.index in pending]
+            ),
+        }
+        parsed = ParsedInterpretation(
+            rubric.summary, rubric.positive_descriptors, rubric.negative_descriptors, notes
+        )
+        try:
+            scores = self._score(analyzed, parsed, relevance)
+        except Exception as error:  # noqa: BLE001 - descriptor encoding or cache failure
+            return fail("scoring_failed", str(error) or "Guided scoring failed.", True,
+                        calls=calls, batches=ordered, **usage)
+        failure = None
+        if failed:
+            failure = (
+                f"{len(failed)} of {total} review batches failed ("
+                + "; ".join(f"batch {b.index + 1}: {b.error_message}" for b in failed)
+                + "). The rubric still scores every photograph; per-photo notes are withheld "
+                "until every batch succeeds."
+            )
+        interpretation = BriefInterpretation(
+            **record,
+            status="partial" if failed else "completed",
+            provider_called=calls > 0,
+            summary=rubric.summary,
+            positive_descriptors=rubric.positive_descriptors,
+            negative_descriptors=rubric.negative_descriptors,
+            photo_notes=notes,
+            error_code="batch_review_failed" if failed else None,
+            error_message=failure,
+            provider_calls=calls,
+            batches=ordered,
+            **usage,
+        )
+        self.repository.save_interpretation(interpretation, scores)
+        return interpretation
+
+    def _review_batch(
+        self, brief, target, rubric, index, total, photo_ids, photos, relevance, gallery_size
+    ) -> tuple[ReviewBatch, bool]:
+        """Review one batch; the flag says whether a Groq request was actually made."""
+        labeled = {f"P{position:02d}": photos[pid] for position, pid in enumerate(photo_ids, 1)}
+        failed = {"index": index, "photo_ids": photo_ids, "status": "failed"}
+        try:
+            sheets = build_contact_sheets([(label, p.working_path) for label, p in labeled.items()])
+        except (ContactSheetError, OSError) as error:
+            return ReviewBatch(
+                **failed, error_code="contact_sheet_failed", error_message=str(error)
+            ), False
+        request = ReasonerRequest(
+            brief=brief,
+            target=target,
+            photos=tuple((label, relevance.get(p.id)) for label, p in labeled.items()),
+            contact_sheets=tuple(sheets),
+            mode="review",
+            rubric=rubric,
+            batch_index=index,
+            batch_count=total,
+            gallery_size=gallery_size,
+        )
+        started = time.monotonic()
+        try:
+            response: ReasonerResponse = self.reasoner.interpret(request)
+        except ReasonerError as error:
+            return ReviewBatch(**failed, error_code=error.code, error_message=str(error),
+                               duration_ms=_elapsed(started)), True
+        except Exception as error:  # noqa: BLE001 - never let a provider bug look like success
+            return ReviewBatch(**failed, error_code="provider_error",
+                               error_message=str(error) or "The model call failed.",
+                               duration_ms=_elapsed(started)), True
+        usage = {
+            "raw_response": response.content,
+            "duration_ms": _elapsed(started),
+            "input_tokens": response.input_tokens,
+            "output_tokens": response.output_tokens,
+        }
+        try:
+            notes = parse_review_notes(
+                response.content, {label: photo.id for label, photo in labeled.items()}
+            )
+        except InterpretationError as error:
+            return ReviewBatch(**failed, error_code=error.code, error_message=str(error),
+                               **usage), True
+        return ReviewBatch(index=index, photo_ids=photo_ids, status="completed", notes=notes,
+                           **usage), True
+
+    def _set_progress(self, project_id: str, batches, total: int) -> None:
+        batches = list(batches)
+        completed = sum(batch.status == "completed" for batch in batches)
+        with self._progress_lock:
+            self._progress[project_id] = (completed, len(batches) - completed, total)
 
     def ranking(self, project_id: str) -> Ranking:
         latest = self.repository.latest_interpretation(project_id)
@@ -370,6 +684,11 @@ class BriefInterpreter:
         if vector is None:
             vector = self.cache.save(path, self.encoder.encode_text(text))
         return vector
+
+
+def _total(values: Sequence[int | None]) -> int | None:
+    present = [value for value in values if value is not None]
+    return sum(present) if present else None
 
 
 def _elapsed(started: float) -> int:

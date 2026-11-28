@@ -81,6 +81,36 @@ an error code and the UI shows "AI interpretation unavailable — using basic re
 retry button. Each project may make at most `SELECTIQ_REASONER_MAX_REQUESTS_PER_PROJECT` model
 calls.
 
+### Galleries larger than 36 photos (B-01)
+
+One Groq request holds at most three contact sheets of twelve photos. A gallery that fits (36 or
+fewer photos) is interpreted in that one call, exactly as above. A larger gallery is reviewed in
+batches:
+
+```
+Upload → local embeddings → shared project rubric → similarity grouping → bounded contact-sheet
+batches → batch guidance → global local ranking → pairwise refinement → exactly-K proposal
+```
+
+One rubric call turns the brief and up to 36 representative photos into the favor/avoid
+descriptors. The gallery is then split into balanced batches of at most 36 photos, keeping
+duplicates and near-duplicates together, and each batch returns only per-photo notes judged
+against that same rubric. Scoring stays local and gallery-wide. If a batch fails, the
+interpretation is **partial**: the rubric still scores every photo, notes from all batches are
+withheld, and **Retry failed batches** re-runs only those batches. Requests needed are
+`1 + ceil(N / 36)`: 3 at 37 photos, 4 at 100, and 10 at 300. Each counts against the per-project
+limit, which is checked before any call.
+
+`SELECTIQ_MAX_GALLERY_SIZE` defaults to 30 (the kiosk size). It can be raised to 300, the
+benchmarked ceiling; set `VITE_SELECTIQ_MAX_GALLERY_SIZE` to match. On Groq's free tier, back-to-back
+batch requests usually hit the 7,000-tokens-per-minute limit, so large galleries often need a
+retry. Design, determinism, failure policy, benchmark results, and limits are in
+[the B-01 decision](docs/decisions/2026-11-28-b01-batched-gallery-review.md). To run the benchmark:
+
+```bash
+PYTHONPATH=backend/src backend/.venv/bin/python scripts/benchmark_batched_review.py --real-clip
+```
+
 Before a brief is saved, it must pass local rules (3–300 characters, real letters, not one
 repeated character) and a short Groq screening call that rejects gibberish, prompt injection,
 code, and harmful text with a reason the photographer can read. Set

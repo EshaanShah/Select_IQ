@@ -18,10 +18,14 @@ class AnalysisFailure:
 
 @dataclass(frozen=True, slots=True)
 class InterpretationView:
-    status: str  # not_started, running, completed, failed
+    status: str  # not_started, running, completed, partial, failed
     interpretation: BriefInterpretation | None
     ranking: Ranking
     filenames: dict[str, str]
+    # B-01 batched review; all zero when the gallery fit one combined request.
+    review_batches_total: int = 0
+    review_batches_completed: int = 0
+    review_batches_failed: int = 0
 
 
 @dataclass(frozen=True, slots=True)
@@ -123,17 +127,26 @@ class AnalysisService:
         current_hash = prompt_hash(project.brief.original_text) if project.brief else None
         if latest is not None and latest.prompt_hash != current_hash:
             latest = None
+        progress = None
         if self.runner.is_active(project_id):
             status = "running"
+            progress = interpreter.review_progress(project_id)
         elif latest is not None:
             status = latest.status
         else:
             status = "not_started"
+        if progress is None and status != "running" and latest is not None:
+            failed = sum(batch.status != "completed" for batch in latest.batches)
+            progress = (len(latest.batches) - failed, failed, len(latest.batches))
+        completed, failed, total = progress or (0, 0, 0)
         return InterpretationView(
             status=status,
             interpretation=latest,
             ranking=interpreter.ranking(project_id),
             filenames={photo.id: photo.original_filename for photo in project.photos},
+            review_batches_total=total,
+            review_batches_completed=completed,
+            review_batches_failed=failed,
         )
 
     def start_interpretation(self, project_id: str) -> str:

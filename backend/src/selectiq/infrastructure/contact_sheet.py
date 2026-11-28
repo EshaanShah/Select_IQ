@@ -1,4 +1,8 @@
-"""Labeled contact sheets so a whole Alpha gallery fits a vision model's image limit."""
+"""Labeled contact sheets: the only form in which photographs are shown to Groq.
+
+Photos are downscaled to tiles, so full-resolution originals never leave the machine. One
+request carries at most MAX_SHEETS sheets, so galleries larger than PHOTOS_PER_SHEET x
+MAX_SHEETS are reviewed in batches (B-01, see intelligence/review_batches.py)."""
 
 import math
 from collections.abc import Sequence
@@ -11,6 +15,8 @@ TILE = 320
 LABEL_HEIGHT = 44
 COLUMNS = 4
 BACKGROUND = (24, 26, 25)
+PHOTOS_PER_SHEET = 12
+MAX_SHEETS = 3
 
 
 class ContactSheetError(ValueError):
@@ -18,7 +24,9 @@ class ContactSheetError(ValueError):
 
 
 def build_contact_sheets(
-    items: Sequence[tuple[str, Path]], per_sheet: int = 12, max_sheets: int = 3
+    items: Sequence[tuple[str, Path]],
+    per_sheet: int = PHOTOS_PER_SHEET,
+    max_sheets: int = MAX_SHEETS,
 ) -> list[bytes]:
     """Render (label, path) pairs into JPEG grids, each tile captioned with its label."""
     if not items:
