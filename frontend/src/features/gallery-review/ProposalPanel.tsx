@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 
 import {
-  exportUrl,
+  downloadExport,
   generateProposal,
   getProposal,
   removeFromSelection,
@@ -26,6 +26,9 @@ export function ProposalPanel({ projectId, savedTarget, onProposal }: ProposalPa
   const [busy, setBusy] = useState(false);
   const [pendingPhotoId, setPendingPhotoId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [exporting, setExporting] = useState(false);
+  const [exportMessage, setExportMessage] = useState<string | null>(null);
+  const [exportError, setExportError] = useState<string | null>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -54,6 +57,20 @@ export function ProposalPanel({ projectId, savedTarget, onProposal }: ProposalPa
       setError(messageFrom(reason, "The proposal could not be generated."));
     } finally {
       setBusy(false);
+    }
+  }
+
+  async function exportSelection() {
+    setExporting(true);
+    setExportError(null);
+    setExportMessage(null);
+    try {
+      const filename = await downloadExport(projectId);
+      setExportMessage(`Saved ${filename} to your downloads.`);
+    } catch (reason) {
+      setExportError(messageFrom(reason, "The CSV could not be exported. Try again."));
+    } finally {
+      setExporting(false);
     }
   }
 
@@ -128,10 +145,19 @@ export function ProposalPanel({ projectId, savedTarget, onProposal }: ProposalPa
               Removed photos are not replaced. The CSV lists each remaining photo's ID and original
               filename.
             </p>
-            <a className="submit export" href={exportUrl(projectId)} download>
-              Export CSV ({proposal.selectedCount} {proposal.selectedCount === 1 ? "photo" : "photos"})
-            </a>
+            <button
+              className="submit export"
+              type="button"
+              onClick={exportSelection}
+              disabled={exporting}
+            >
+              {exporting
+                ? "Exporting…"
+                : `Export CSV (${proposal.selectedCount} ${proposal.selectedCount === 1 ? "photo" : "photos"})`}
+            </button>
           </div>
+          {exportMessage && <p className="success" role="status">{exportMessage}</p>}
+          {exportError && <p className="error" role="alert">{exportError}</p>}
         </>
       )}
     </section>

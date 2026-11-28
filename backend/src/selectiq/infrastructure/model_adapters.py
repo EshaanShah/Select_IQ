@@ -1,5 +1,6 @@
 import hashlib
-from collections.abc import Sequence
+import re
+from collections.abc import Callable, Sequence
 from pathlib import Path
 from typing import Protocol
 
@@ -20,6 +21,53 @@ class VisualEncoder(Protocol):
 
 class ModelLoadError(RuntimeError):
     pass
+
+
+_SENTENCE_BREAK = re.compile(r"(?<=[.!?;])\s+|\n+")
+
+
+def split_for_context(text: str, count_tokens: Callable[[str], int], limit: int) -> list[str]:
+    """Split text into pieces that each fit a text encoder's token window.
+
+    CLIP's text tower has a fixed 77-token context (75 plus start and end markers) and
+    silently drops anything longer. Pieces break at sentence ends where possible, then at
+    word boundaries, so every word of the brief is encoded.
+    """
+    text = text.strip()
+    if count_tokens(text) <= limit:
+        return [text]
+    pieces: list[str] = []
+    current = ""
+    for sentence in (part.strip() for part in _SENTENCE_BREAK.split(text)):
+        if not sentence:
+            continue
+        for unit in _fit_words(sentence, count_tokens, limit):
+            candidate = f"{current} {unit}".strip()
+            if current and count_tokens(candidate) > limit:
+                pieces.append(current)
+                current = unit
+            else:
+                current = candidate
+    if current:
+        pieces.append(current)
+    return pieces
+
+
+def _fit_words(sentence: str, count_tokens: Callable[[str], int], limit: int) -> list[str]:
+    if count_tokens(sentence) <= limit:
+        return [sentence]
+    parts: list[str] = []
+    current = ""
+    for word in sentence.split():
+        candidate = f"{current} {word}".strip()
+        if current and count_tokens(candidate) > limit:
+            parts.append(current)
+            current = word
+        else:
+            current = candidate
+    if current:
+        parts.append(current)
+    return parts
 
 
 class DeterministicVisualEncoder:
@@ -118,9 +166,19 @@ class OpenClipVisualEncoder:
         self._load()
         import torch
 
-        tokens = self._tokenizer([text]).to(self.device)
+        context = int(getattr(self._tokenizer, "context_length", 77) or 77)
+        pieces = split_for_context(text, self._count_tokens, context - 2)
+        tokens = self._tokenizer(pieces).to(self.device)
         with torch.inference_mode():
             encoded = self._model.encode_text(tokens, normalize=True)
-        result = encoded[0].detach().float().cpu().numpy()
+        # A long brief is the normalized mean of its pieces; a short one is unchanged.
+        combined = encoded.mean(dim=0)
+        result = (combined / combined.norm()).detach().float().cpu().numpy()
         self.dimension = int(result.size)
         return result
+
+    def _count_tokens(self, text: str) -> int:
+        encode = getattr(self._tokenizer, "encode", None)
+        if callable(encode):
+            return len(encode(text))
+        return len(text.split()) * 2  # conservative fallback for tokenizers without encode()

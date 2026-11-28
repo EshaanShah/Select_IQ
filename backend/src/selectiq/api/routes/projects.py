@@ -24,6 +24,14 @@ class ProjectCreated(CamelModel):
     acceptedCount: int
 
 
+class ProjectSummaryResponse(CamelModel):
+    projectId: str
+    createdAt: datetime | None
+    prompt: str | None
+    target: int | None
+    acceptedCount: int
+
+
 class AcceptedPhoto(CamelModel):
     photoId: str
     originalFilename: str
@@ -51,6 +59,7 @@ class ImportResponse(CamelModel):
     batchAcceptedCount: int
     batchRejectedCount: int
     acceptedCount: int
+    minGallerySize: int
 
 
 class ImportFailureResponse(RejectedPhotoResponse):
@@ -61,6 +70,7 @@ class ProjectStatus(CamelModel):
     projectId: str
     acceptedCount: int
     remainingCapacity: int
+    minGallerySize: int
     photos: list[ProjectPhoto]
     failures: list[ImportFailureResponse]
     prompt: str | None
@@ -151,6 +161,40 @@ def create_project(service: Annotated[ProjectService, Depends(project_service)])
     return ProjectCreated(projectId=project.id, acceptedCount=0)
 
 
+@router.get("", response_model=list[ProjectSummaryResponse])
+def list_projects(
+    service: Annotated[ProjectService, Depends(project_service)],
+) -> list[ProjectSummaryResponse]:
+    return [
+        ProjectSummaryResponse(
+            projectId=item.project_id,
+            createdAt=item.created_at,
+            prompt=item.prompt,
+            target=item.target,
+            acceptedCount=item.photo_count,
+        )
+        for item in service.list_projects()
+    ]
+
+
+@router.delete("/{project_id}", status_code=status.HTTP_204_NO_CONTENT)
+def delete_project(
+    project_id: str,
+    service: Annotated[ProjectService, Depends(project_service)],
+    analysis: Annotated[AnalysisService, Depends(analysis_service)],
+) -> Response:
+    if analysis.is_busy(project_id):
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="This cull is still being analyzed. Delete it when analysis finishes.",
+        )
+    try:
+        service.delete_project(project_id)
+    except ProjectNotFoundError as error:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(error)) from error
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
 @router.post("/{project_id}/photos", response_model=ImportResponse)
 def upload_photos(
     project_id: str,
@@ -186,6 +230,7 @@ def upload_photos(
         batchAcceptedCount=len(accepted),
         batchRejectedCount=len(rejected),
         acceptedCount=result.accepted_count,
+        minGallerySize=service.min_gallery_size,
     )
 
 
@@ -280,6 +325,7 @@ def get_status(
         projectId=project_id,
         acceptedCount=len(project.photos),
         remainingCapacity=max(service.max_gallery_size - len(project.photos), 0),
+        minGallerySize=service.min_gallery_size,
         photos=[
             ProjectPhoto(
                 photoId=photo.id,

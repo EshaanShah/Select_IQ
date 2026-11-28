@@ -35,6 +35,8 @@ class ImageStore(Protocol):
 
     def write_export(self, project_id: str, filename: str, content: str) -> Path: ...
 
+    def delete_project(self, project_id: str) -> None: ...
+
 
 class LocalImageStore:
     chunk_size = 1024 * 1024
@@ -168,6 +170,14 @@ class LocalImageStore:
         finally:
             partial.unlink(missing_ok=True)
         return path
+
+    def delete_project(self, project_id: str) -> None:
+        """Remove a project's working copies, thumbnails, and exports. Originals are never here."""
+        name = Path(project_id).name
+        if not name or name != project_id:
+            raise ValueError("Invalid project identifier.")
+        for directory in (self.data_root / "projects" / name, self.data_root / "exports" / name):
+            shutil.rmtree(directory, ignore_errors=True)
 
     @staticmethod
     def _safe_filename(filename: str) -> str:

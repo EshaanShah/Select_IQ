@@ -3,6 +3,7 @@ import time
 from io import BytesIO
 
 import pytest
+from conftest import make_jpeg
 from fastapi.testclient import TestClient
 
 from selectiq.api.main import create_app
@@ -52,8 +53,12 @@ def prepared_project(client: TestClient, jpeg_bytes: bytes) -> tuple[str, str]:
     project_id = client.post("/projects").json()["projectId"]
     uploaded = client.post(
         f"/projects/{project_id}/photos",
-        files=[("files", ("laugh.jpg", BytesIO(jpeg_bytes), "image/jpeg"))],
+        files=[
+            ("files", ("laugh.jpg", BytesIO(jpeg_bytes), "image/jpeg")),
+            ("files", ("quiet.jpg", BytesIO(make_jpeg(color="#204060")), "image/jpeg")),
+        ],
     )
+    # Two photos with a target of one, so there is a real choice for the model to inform.
     client.post(f"/projects/{project_id}/brief", json={"prompt": "Candid warmth.", "target": 1})
     return project_id, uploaded.json()["accepted"][0]["photoId"]
 
@@ -91,8 +96,7 @@ def test_analysis_runs_interpretation_and_exposes_auditable_guidance(api, jpeg_b
     ]
     assert body["errorCode"] is None
     assert body["rankingBasis"] == "guided"
-    entry = body["ranking"][0]
-    assert entry["photoId"] == photo_id and entry["rank"] == 1
+    entry = next(item for item in body["ranking"] if item["photoId"] == photo_id)
     assert entry["guidedScore"] is not None and entry["briefRelevance"] is not None
     assert "Natural laughter." in entry["explanation"]
     assert len(reasoner.requests) == 1
@@ -113,7 +117,7 @@ def test_failed_interpretation_is_labeled_and_retry_succeeds(api, jpeg_bytes) ->
     assert failed["errorMessage"] == "Groq is busy."
     assert failed["summary"] is None
     assert failed["rankingBasis"] == "brief_relevance"
-    assert failed["ranking"][0]["guidedScore"] is None
+    assert all(item["guidedScore"] is None for item in failed["ranking"])
 
     retried = client.post(f"/projects/{project_id}/interpretation")
     assert retried.status_code == 202

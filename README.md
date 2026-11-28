@@ -81,6 +81,16 @@ an error code and the UI shows "AI interpretation unavailable — using basic re
 retry button. Each project may make at most `SELECTIQ_REASONER_MAX_REQUESTS_PER_PROJECT` model
 calls.
 
+Before a brief is saved, it must pass local rules (3–300 characters, real letters, not one
+repeated character) and a short Groq screening call that rejects gibberish, prompt injection,
+code, and harmful text with a reason the photographer can read. Set
+`SELECTIQ_BRIEF_SCREENING=false` to skip the screening call. The 300-character limit keeps a
+brief within CLIP's 77-token window, so it is encoded in one sharp piece; the rare brief that still
+exceeds the window (heavy punctuation or emoji) is encoded in sentence-sized pieces and averaged
+rather than silently truncated.
+A gallery needs at least `SELECTIQ_MIN_GALLERY_SIZE` (default 10) photos, and the target must be
+smaller than the gallery.
+
 Create a free key at console.groq.com and add `GROQ_API_KEY=...` to `.env`. Contact sheets of
 your photographs are sent to Groq, so use only galleries you have permission to share. Set
 `SELECTIQ_REASONER=fake` to work offline with a deterministic echo of the brief.

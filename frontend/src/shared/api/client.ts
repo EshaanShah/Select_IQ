@@ -5,6 +5,7 @@ import type {
   InterpretationStarted,
   ProjectCreated,
   ProjectStatus,
+  ProjectSummary,
   PromptTargetResult,
   Proposal,
   SatisfactionFeedback,
@@ -49,6 +50,32 @@ export async function apiRequest<T>(path: string, init?: RequestInit): Promise<T
 
 export function createProject(): Promise<ProjectCreated> {
   return apiRequest<ProjectCreated>("/projects", { method: "POST" });
+}
+
+export function listProjects(): Promise<ProjectSummary[]> {
+  return apiRequest<ProjectSummary[]>("/projects");
+}
+
+export async function deleteProject(projectId: string): Promise<void> {
+  let response: Response;
+  try {
+    response = await fetch(`${apiBaseUrl}/projects/${projectId}`, { method: "DELETE" });
+  } catch {
+    throw new ApiError(
+      `SelectIQ cannot reach its local API at ${apiBaseUrl}. Start it with scripts/dev.sh and try again.`,
+      0,
+    );
+  }
+  if (!response.ok && response.status !== 404) {
+    let detail = `The cull could not be deleted (status ${response.status}).`;
+    try {
+      const payload = (await response.json()) as { detail?: unknown };
+      if (typeof payload.detail === "string") detail = payload.detail;
+    } catch {
+      // Keep the status-based message.
+    }
+    throw new ApiError(detail, response.status);
+  }
 }
 
 export function getProjectStatus(projectId: string): Promise<ProjectStatus> {
@@ -118,6 +145,44 @@ export function restoreToSelection(projectId: string, photoId: string): Promise<
 
 export function exportUrl(projectId: string): string {
   return `${apiBaseUrl}/projects/${projectId}/recommendations/export`;
+}
+
+/**
+ * Fetch the CSV and save it through a same-origin blob link. A plain cross-origin
+ * <a download> is ignored by some browsers and shows a raw error page when the API fails.
+ */
+export async function downloadExport(projectId: string): Promise<string> {
+  let response: Response;
+  try {
+    response = await fetch(exportUrl(projectId));
+  } catch {
+    throw new ApiError(
+      `SelectIQ cannot reach its local API at ${apiBaseUrl}. Start it with scripts/dev.sh and try again.`,
+      0,
+    );
+  }
+  if (!response.ok) {
+    let detail = `The CSV export failed with status ${response.status}.`;
+    try {
+      const payload = (await response.json()) as { detail?: unknown };
+      if (typeof payload.detail === "string") detail = payload.detail;
+    } catch {
+      // Keep the status-based message.
+    }
+    throw new ApiError(detail, response.status);
+  }
+  const disposition = response.headers.get("Content-Disposition") ?? "";
+  const filename = /filename="?([^";]+)"?/.exec(disposition)?.[1] ?? `selectiq-${projectId.slice(0, 8)}.csv`;
+  const blob = await response.blob();
+  const href = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = href;
+  link.download = filename;
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  window.setTimeout(() => URL.revokeObjectURL(href), 1000);
+  return filename;
 }
 
 export function thumbnailUrl(projectId: string, photoId: string): string {

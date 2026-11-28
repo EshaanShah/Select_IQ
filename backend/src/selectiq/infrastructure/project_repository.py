@@ -20,6 +20,7 @@ from sqlalchemy import (
     UniqueConstraint,
     Uuid,
     create_engine,
+    delete,
     func,
     select,
 )
@@ -54,6 +55,12 @@ class ProjectRepository(Protocol):
     def save(self, project: Project) -> None: ...
 
     def get(self, project_id: str) -> Project | None: ...
+
+    def list_projects(
+        self, limit: int = 50
+    ) -> list[tuple[str, datetime | None, str | None, int | None, int]]: ...
+
+    def delete_project(self, project_id: str) -> bool: ...
 
     def add_photo_if_capacity(self, photo: Photograph, capacity: int) -> bool: ...
 
@@ -379,6 +386,69 @@ class SqlProjectRepository:
                 brief=brief,
                 photos=[self._to_photo(photo) for photo in photo_rows],
             )
+
+    def list_projects(
+        self, limit: int = 50
+    ) -> list[tuple[str, datetime | None, str | None, int | None, int]]:
+        """Newest projects first, as (id, created_at, brief, target, photo count)."""
+        photo_count = (
+            select(func.count())
+            .select_from(PhotoRow)
+            .where(PhotoRow.project_id == ProjectRow.id)
+            .correlate(ProjectRow)
+            .scalar_subquery()
+        )
+        with self.session_factory() as session:
+            rows = session.execute(
+                select(
+                    ProjectRow.id,
+                    ProjectRow.created_at,
+                    ProjectRow.brief_text,
+                    ProjectRow.target_count,
+                    photo_count,
+                )
+                .order_by(ProjectRow.created_at.desc(), ProjectRow.id)
+                .limit(limit)
+            ).all()
+        return [
+            (str(row[0]), row[1], row[2], row[3], int(row[4] or 0)) for row in rows
+        ]
+
+    def delete_project(self, project_id: str) -> bool:
+        """Delete a project and every dependent row, children first.
+
+        SQLite does not enforce the declared ON DELETE CASCADE rules unless foreign keys are
+        switched on per connection, so the order is explicit here.
+        """
+        project_uuid = self._uuid(project_id)
+        if project_uuid is None:
+            return False
+        with self._write_lock, self.session_factory.begin() as session:
+            if session.get(ProjectRow, project_uuid) is None:
+                return False
+            photo_ids = select(PhotoRow.id).where(PhotoRow.project_id == project_uuid)
+            interpretation_ids = select(BriefInterpretationRow.id).where(
+                BriefInterpretationRow.project_id == project_uuid
+            )
+            proposal_ids = select(ProposalRow.id).where(ProposalRow.project_id == project_uuid)
+            for statement in (
+                delete(GuidedScoreRow).where(GuidedScoreRow.interpretation_id.in_(interpretation_ids)),
+                delete(BriefInterpretationRow).where(
+                    BriefInterpretationRow.project_id == project_uuid
+                ),
+                delete(ProposalItemRow).where(ProposalItemRow.proposal_id.in_(proposal_ids)),
+                delete(ProposalRow).where(ProposalRow.project_id == project_uuid),
+                delete(ComparisonChoiceRow).where(ComparisonChoiceRow.project_id == project_uuid),
+                delete(SatisfactionFeedbackRow).where(
+                    SatisfactionFeedbackRow.project_id == project_uuid
+                ),
+                delete(ImportFailureRow).where(ImportFailureRow.project_id == project_uuid),
+                delete(PhotoFeatureRow).where(PhotoFeatureRow.photo_id.in_(photo_ids)),
+                delete(PhotoRow).where(PhotoRow.project_id == project_uuid),
+                delete(ProjectRow).where(ProjectRow.id == project_uuid),
+            ):
+                session.execute(statement)
+            return True
 
     def save_prompt_and_target(self, project_id: str, prompt: str, target: int) -> bool:
         project_uuid = self._uuid(project_id)

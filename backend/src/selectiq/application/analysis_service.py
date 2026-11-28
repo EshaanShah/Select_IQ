@@ -65,6 +65,10 @@ class AnalysisService:
             return "completed", False
         return self.runner.submit(project_id, prompt), True
 
+    def is_busy(self, project_id: str) -> bool:
+        """True while gallery analysis or brief interpretation runs for the project."""
+        return self.runner.is_active(project_id)
+
     def status(self, project_id: str) -> AnalysisStatus:
         project = self.repository.get(project_id)
         if project is None:

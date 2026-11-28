@@ -1,5 +1,6 @@
 import React from "react";
 import ReactDOM from "react-dom/client";
+import "@fontsource-variable/schibsted-grotesk/wght.css";
 
 import { App } from "./app/App";
 

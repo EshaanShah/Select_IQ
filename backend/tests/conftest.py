@@ -54,7 +54,8 @@ def project_service(tmp_path) -> ProjectService:
     Base.metadata.create_all(engine)
     repository = SqlProjectRepository(create_session_factory(database_url))
     store = LocalImageStore(tmp_path, 25 * 1024 * 1024, 60_000_000)
-    return ProjectService(repository, store, max_gallery_size=30)
+    # Unit galleries are tiny; the 10-photo production minimum has its own tests.
+    return ProjectService(repository, store, max_gallery_size=30, min_gallery_size=1)
 
 
 @dataclass

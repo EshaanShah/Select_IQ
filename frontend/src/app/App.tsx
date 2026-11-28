@@ -4,7 +4,9 @@ import {
   ApiError,
   createProject,
   getComparisonProgress,
+  deleteProject,
   getProjectStatus,
+  listProjects,
   savePromptAndTarget,
   startAnalysis,
   uploadPhotos,
@@ -15,21 +17,28 @@ import { GuidedSteps, type ComparisonProgress } from "../features/evaluation/Gui
 import { FeedbackForm } from "../features/evaluation/FeedbackForm";
 import { ProposalPanel } from "../features/gallery-review/ProposalPanel";
 import { PhotoGallery } from "../shared/components/PhotoGallery";
+import {
+  briefProblem,
+  characterCount,
+  maxBriefLength,
+  selectUploadableFiles,
+} from "../shared/validation";
 import type {
   AcceptedPhoto,
   AnalysisFailure,
   AnalysisStatus,
   ImportFailure,
   ProjectStatus,
+  ProjectSummary,
   Proposal,
 } from "../shared/types";
 import "./app.css";
 
 const projectStorageKey = "selectiq.projectId";
 const galleryCapacity = 30;
+const defaultMinGallerySize = 10;
 
 export function App() {
-  const folderInput = useRef<HTMLInputElement>(null);
   const projectToRestore = useRef(window.localStorage.getItem(projectStorageKey));
   const [selectedFiles, setSelectedFiles] = useState<File[]>([]);
   const [projectId, setProjectId] = useState<string | null>(() =>
@@ -38,6 +47,10 @@ export function App() {
   const [acceptedCount, setAcceptedCount] = useState(0);
   const [failures, setFailures] = useState<ImportFailure[]>([]);
   const [batchSummary, setBatchSummary] = useState<string | null>(null);
+  const [selectionNotice, setSelectionNotice] = useState<string | null>(null);
+  const [minGallerySize, setMinGallerySize] = useState(defaultMinGallerySize);
+  const [recentProjects, setRecentProjects] = useState<ProjectSummary[] | null>(null);
+  const [recentError, setRecentError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [prompt, setPrompt] = useState("");
@@ -71,6 +84,7 @@ export function App() {
 
   function applyStatus(status: ProjectStatus) {
     setAcceptedCount(status.acceptedCount);
+    if (typeof status.minGallerySize === "number") setMinGallerySize(status.minGallerySize);
     setFailures(status.failures);
     setPrompt(status.prompt ?? "");
     setTarget(status.target?.toString() ?? "");
@@ -99,10 +113,6 @@ export function App() {
   useEffect(() => {
     if (!projectId && activePath !== "/") goTo("/");
   }, [activePath, projectId]);
-
-  useEffect(() => {
-    folderInput.current?.setAttribute("webkitdirectory", "");
-  }, []);
 
   useEffect(() => {
     if (!projectId || analysisStatus !== "completed" || comparisonsStarted) return;
@@ -165,7 +175,25 @@ export function App() {
   }, [analysisStatus, projectId]);
 
   function chooseFiles(event: ChangeEvent<HTMLInputElement>) {
-    setSelectedFiles(Array.from(event.target.files ?? []));
+    const chosen = Array.from(event.target.files ?? []);
+    // Clearing the value lets the same files or folder be chosen again.
+    event.target.value = "";
+    const selection = selectUploadableFiles(chosen, Math.max(galleryCapacity - acceptedCount, 0));
+    const notices: string[] = [];
+    if (selection.skippedNonJpeg > 0) {
+      const shown = selection.skippedNames.slice(0, 3).join(", ");
+      const more = selection.skippedNonJpeg > 3 ? ` and ${selection.skippedNonJpeg - 3} more` : "";
+      notices.push(
+        `Skipped ${selection.skippedNonJpeg} ${selection.skippedNonJpeg === 1 ? "file that is" : "files that are"} not JPEG (${shown}${more}). Only .jpg and .jpeg files are imported.`,
+      );
+    }
+    if (selection.skippedOverCapacity > 0) {
+      notices.push(
+        `Only the first ${selection.files.length} JPEGs will be imported: this project holds ${galleryCapacity} photos, so ${selection.skippedOverCapacity} ${selection.skippedOverCapacity === 1 ? "was" : "were"} left out.`,
+      );
+    }
+    setSelectedFiles(selection.files);
+    setSelectionNotice(notices.length > 0 ? notices.join(" ") : null);
     setBatchSummary(null);
     setError(null);
   }
@@ -184,11 +212,13 @@ export function App() {
       }
       const result = await uploadPhotos(activeProjectId, selectedFiles);
       setAcceptedCount(result.acceptedCount);
+      if (typeof result.minGallerySize === "number") setMinGallerySize(result.minGallerySize);
       setFailures((current) => [...current, ...result.rejected]);
       setBatchSummary(
         `${result.batchAcceptedCount} accepted, ${result.batchRejectedCount} rejected in this upload.`,
       );
       setSelectedFiles([]);
+      setSelectionNotice(null);
       setPhotos((current) => [...current, ...result.accepted]);
       setAnalysisStatus("idle");
       goTo("/direction");
@@ -202,8 +232,9 @@ export function App() {
   async function submitPromptAndTarget() {
     setBriefError(null);
     setBriefSaved(false);
-    if (!prompt.trim()) {
-      setBriefError("Enter a creative brief; the brief cannot be blank.");
+    const problem = briefProblem(prompt);
+    if (problem) {
+      setBriefError(problem);
       return;
     }
     if (!/^\d+$/.test(target)) {
@@ -211,12 +242,24 @@ export function App() {
       return;
     }
     const numericTarget = Number(target);
+    if (acceptedCount < minGallerySize) {
+      setBriefError(
+        `Add at least ${minGallerySize - acceptedCount} more photographs first: a cull needs at least ${minGallerySize}.`,
+      );
+      return;
+    }
     if (numericTarget < 1) {
       setBriefError("Target must be at least 1.");
       return;
     }
     if (numericTarget > acceptedCount) {
       setBriefError(`Target cannot exceed the ${acceptedCount} accepted photos.`);
+      return;
+    }
+    if (numericTarget === acceptedCount) {
+      setBriefError(
+        `Target must be smaller than the ${acceptedCount} accepted photos; keeping every photo leaves nothing to cull.`,
+      );
       return;
     }
     if (!projectId) {
@@ -257,12 +300,53 @@ export function App() {
 
   const remaining = Math.max(galleryCapacity - acceptedCount, 0);
   const savedTarget = briefSaved && /^\d+$/.test(target) ? Number(target) : null;
+  const belowMinimum = acceptedCount < minGallerySize;
+  const maxTarget = Math.max(acceptedCount - 1, 1);
+  const briefLength = characterCount(prompt.trim());
+
+  async function loadRecentProjects() {
+    setRecentError(null);
+    try {
+      setRecentProjects(await listProjects());
+    } catch (reason) {
+      setRecentError(reason instanceof Error ? reason.message : "Earlier culls could not be loaded.");
+    }
+  }
+
+  function reopenProject(id: string) {
+    resetWorkspace();
+    window.localStorage.setItem(projectStorageKey, id);
+    projectToRestore.current = id;
+    setProjectId(id);
+  }
+
+  async function removeProject(item: ProjectSummary) {
+    const label = item.prompt?.trim() ? `"${item.prompt.trim()}"` : "this cull";
+    if (!window.confirm(`Delete ${label} and its ${item.acceptedCount} imported photos? This cannot be undone. Your original files are not affected.`)) {
+      return;
+    }
+    setRecentError(null);
+    try {
+      await deleteProject(item.projectId);
+      setRecentProjects((current) => current?.filter((entry) => entry.projectId !== item.projectId) ?? null);
+    } catch (reason) {
+      setRecentError(reason instanceof Error ? reason.message : "The cull could not be deleted.");
+    }
+  }
 
   function startNewCull() {
+    // Earlier projects are kept on disk and listed under "Recent culls"; nothing is deleted.
+    resetWorkspace();
     window.localStorage.removeItem(projectStorageKey);
     projectToRestore.current = null;
-    setSelectedFiles([]);
     setProjectId(null);
+    setRecentProjects(null);
+    goTo("/");
+  }
+
+  function resetWorkspace() {
+    setSelectedFiles([]);
+    setSelectionNotice(null);
     setAcceptedCount(0);
     setFailures([]);
     setBatchSummary(null);
@@ -281,7 +365,6 @@ export function App() {
     setComparisonProgress(null);
     setProposal(null);
     setPhotos([]);
-    goTo("/");
   }
 
   return (
@@ -308,7 +391,7 @@ export function App() {
           </p>
           <div className="hero-notes" aria-label="Workspace details">
             <span>JPEG workflow</span>
-            <span>10–30 photos recommended</span>
+            <span>10–30 photos per cull</span>
             <span>Originals stay untouched</span>
           </div>
         </div> : (
@@ -377,7 +460,7 @@ export function App() {
             <span aria-hidden="true">▣</span> Choose folder
             <input
               aria-label="Choose folder"
-              ref={folderInput}
+              ref={enableFolderPicking}
               type="file"
               accept=".jpg,.jpeg,image/jpeg"
               multiple
@@ -388,6 +471,8 @@ export function App() {
         </div>
 
         <PhotoGallery projectId={projectId} photos={photos} pendingFiles={selectedFiles} />
+
+        {selectionNotice && <p className="hint" role="status">{selectionNotice}</p>}
 
         <div className="selection" aria-live="polite">
           <span>{selectedFiles.length} files selected</span>
@@ -408,6 +493,26 @@ export function App() {
 
         {batchSummary && <p className="success">{batchSummary}</p>}
         {error && <p className="error" role="alert">{error}</p>}
+
+        <details
+          className="recent-projects"
+          onToggle={(event) => {
+            if ((event.currentTarget as HTMLDetailsElement).open) void loadRecentProjects();
+          }}
+        >
+          <summary>Recent culls</summary>
+          <p className="hint">Starting a new cull keeps earlier projects. Reopen one to continue.</p>
+          {recentError && <p className="error" role="alert">{recentError}</p>}
+          {recentProjects !== null && (
+            <RecentProjects
+              projects={recentProjects.filter(
+                (item) => item.acceptedCount > 0 && item.projectId !== projectId,
+              )}
+              onReopen={reopenProject}
+              onDelete={removeProject}
+            />
+          )}
+        </details>
       </section>}
 
       {failures.length > 0 && (
@@ -442,7 +547,11 @@ export function App() {
             <span aria-hidden="true">✓</span>
             <div>
               <strong>Gallery upload complete.</strong>
-              <p>Add more photographs or save the creative brief below.</p>
+              <p>
+                {belowMinimum
+                  ? `Add ${minGallerySize - acceptedCount} more to reach the ${minGallerySize}-photo minimum.`
+                  : "Add more photographs or save the creative brief below."}
+              </p>
             </div>
           </section>}
 
@@ -455,6 +564,7 @@ export function App() {
             <label className="field">
               <span>Creative brief</span>
               <textarea
+                aria-describedby="brief-length"
                 value={prompt}
                 onChange={(event) => {
                   setPrompt(event.target.value);
@@ -465,13 +575,19 @@ export function App() {
                 rows={5}
               />
             </label>
+            <small
+              id="brief-length"
+              className={briefLength > maxBriefLength ? "brief-length over" : "brief-length"}
+            >
+              {briefLength} / {maxBriefLength} characters
+            </small>
             <div className="field target-field">
               <label htmlFor="target-count">Target number of photographs</label>
               <input
                 id="target-count"
                 type="number"
                 min="1"
-                max={acceptedCount}
+                max={maxTarget}
                 step="1"
                 value={target}
                 onChange={(event) => {
@@ -480,15 +596,22 @@ export function App() {
                 }}
                 disabled={briefBusy}
               />
-              <small>Choose between 1 and {acceptedCount}.</small>
+              <small>Choose between 1 and {maxTarget}.</small>
             </div>
+            {belowMinimum && (
+              <p className="hint" role="status">
+                Add at least {minGallerySize - acceptedCount} more{" "}
+                {minGallerySize - acceptedCount === 1 ? "photograph" : "photographs"} to continue.
+                A cull needs at least {minGallerySize}.
+              </p>
+            )}
             <button
               className="submit"
               type="button"
               onClick={submitPromptAndTarget}
-              disabled={briefBusy}
+              disabled={briefBusy || belowMinimum}
             >
-              {briefBusy ? "Saving…" : "Save brief and target"}
+              {briefBusy ? "Checking brief…" : "Save brief and target"}
             </button>
             {briefSaved && <p className="success">Brief and target saved.</p>}
             {briefError && <p className="error" role="alert">{briefError}</p>}
@@ -653,4 +776,53 @@ function WorkflowNav({ activePath, acceptedCount, briefSaved, analysisStatus, pr
       ))}
     </nav>
   );
+}
+
+function RecentProjects({
+  projects,
+  onReopen,
+  onDelete,
+}: {
+  projects: ProjectSummary[];
+  onReopen: (projectId: string) => void;
+  onDelete: (project: ProjectSummary) => void;
+}) {
+  if (projects.length === 0) return <p className="hint">No earlier culls with photographs yet.</p>;
+  return (
+    <ul className="recent-list" aria-label="Recent culls">
+      {projects.map((item) => (
+        <li key={item.projectId}>
+          <span>
+            <strong>{item.prompt?.trim() || "No brief yet"}</strong>
+            <small>
+              {item.acceptedCount} photos
+              {item.target !== null ? ` · target ${item.target}` : ""}
+              {item.createdAt ? ` · ${new Date(item.createdAt).toLocaleString()}` : ""}
+            </small>
+          </span>
+          <span className="recent-actions">
+            <button type="button" onClick={() => onReopen(item.projectId)}>
+              Reopen
+            </button>
+            <button
+              type="button"
+              className="danger"
+              onClick={() => onDelete(item)}
+              aria-label={`Delete ${item.prompt?.trim() || "untitled cull"}`}
+            >
+              Delete
+            </button>
+          </span>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+/**
+ * Turn an input into a folder picker every time it mounts. The import panel unmounts when the
+ * photographer leaves the Gallery step, so a one-time setup lost folder mode on return.
+ */
+function enableFolderPicking(input: HTMLInputElement | null) {
+  if (input) input.webkitdirectory = true;
 }

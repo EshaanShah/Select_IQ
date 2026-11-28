@@ -1,8 +1,10 @@
-import { readFileSync } from "node:fs";
+import { copyFileSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 
 import { expect, test, type Page } from "@playwright/test";
 
-import { demoGallery } from "./support/demoGallery";
+import { demoGallery, demoGalleryRoot } from "./support/demoGallery";
 
 const brief = "Peak action and candid celebration; skip empty frames.";
 const realAi = process.env.SELECTIQ_E2E_REAL_AI === "1";
@@ -83,7 +85,7 @@ async function runDemo(page: Page): Promise<DemoResult> {
 
   const [download] = await Promise.all([
     page.waitForEvent("download"),
-    page.getByRole("link", { name: "Export CSV (4 photos)" }).click(),
+    page.getByRole("button", { name: "Export CSV (4 photos)" }).click(),
   ]);
   const csv = readFileSync((await download.path())!, "utf8");
   const csvRows = csv.trim().split("\n").map((line) => line.split(","));
@@ -123,13 +125,17 @@ test.describe("SelectIQ Alpha guided demo", () => {
 
   test("failure paths explain what went wrong and how to recover", async ({ page }) => {
     const gallery = demoGallery();
-    await uploadGallery(page, [...gallery.valid.slice(0, 10), gallery.corrupt, gallery.unsupported]);
+    await page.goto("/");
+    await page
+      .getByLabel("Choose files")
+      .setInputFiles([...gallery.valid.slice(0, 10), gallery.corrupt, gallery.unsupported]);
+    // Non-JPEG files are skipped in the browser before upload, and named in the notice.
+    await expect(page.getByText(/Skipped 1 file that is not JPEG \(notes\.png\)/)).toBeVisible();
+    await page.getByRole("button", { name: "Import selected photographs" }).click();
     await expect(page.getByLabel("10 photos accepted")).toBeVisible();
     const attention = page.getByRole("region", { name: "Files that need attention" });
     await expect(attention).toContainText("corrupt.jpg");
     await expect(attention).toContainText("could not be decoded");
-    await expect(attention).toContainText("notes.png");
-    await expect(attention).toContainText("Only .jpg and .jpeg");
 
     await page.getByLabel("Creative brief").fill(brief);
     await page.getByLabel("Target number of photographs").fill("50");
@@ -159,6 +165,89 @@ test.describe("SelectIQ Alpha guided demo", () => {
     expect(second.proposed).toEqual(first.proposed);
     expect(second.csvRows.map((row) => row[1])).toEqual(first.csvRows.map((row) => row[1]));
     expect(second.csvRows[1][0]).not.toEqual(first.csvRows[1][0]);
+  });
+
+  test("folder upload imports the JPEGs inside, including subfolders", async ({ page }) => {
+    await page.goto("/");
+    // The demo folder holds 18 JPEGs plus invalid/corrupt.jpg and invalid/notes.png.
+    await page.getByLabel("Choose folder").setInputFiles(demoGalleryRoot);
+    await expect(page.getByText("19 files selected")).toBeVisible();
+    await expect(page.getByText(/Skipped 1 file that is not JPEG \(notes\.png\)/)).toBeVisible();
+
+    await page.getByRole("button", { name: "Import selected photographs" }).click();
+
+    await expect(page.getByLabel("18 photos accepted")).toBeVisible();
+    await expect(page.getByRole("region", { name: "Files that need attention" })).toContainText(
+      "corrupt.jpg",
+    );
+  });
+
+  test("Choose files picks files and Choose folder picks folders, even after navigating", async ({
+    page,
+  }) => {
+    const modes = () =>
+      page.evaluate(() => ({
+        files: (document.querySelector('input[aria-label="Choose files"]') as HTMLInputElement).webkitdirectory,
+        folder: (document.querySelector('input[aria-label="Choose folder"]') as HTMLInputElement).webkitdirectory,
+      }));
+    await page.goto("/");
+    expect(await modes()).toEqual({ files: false, folder: true });
+
+    await page.getByLabel("Choose files").setInputFiles(demoGallery().valid.slice(0, 10));
+    await page.getByRole("button", { name: "Import selected photographs" }).click();
+    await expect(page.getByLabel("10 photos accepted")).toBeVisible();
+    await page.getByRole("button", { name: /01\s*Gallery/ }).click();
+    expect(await modes()).toEqual({ files: false, folder: true });
+
+    await page.reload();
+    await page.getByRole("button", { name: /01\s*Gallery/ }).click();
+    expect(await modes()).toEqual({ files: false, folder: true });
+  });
+
+  test("an oversized folder is trimmed to 30 before upload", async ({ page }) => {
+    const folder = mkdtempSync(join(tmpdir(), "selectiq-e2e-large-"));
+    const sources = demoGallery().valid;
+    for (let index = 0; index < 40; index += 1) {
+      copyFileSync(sources[index % sources.length], join(folder, `shot-${String(index).padStart(2, "0")}.jpg`));
+    }
+    writeFileSync(join(folder, ".DS_Store"), "");
+
+    await page.goto("/");
+    await page.getByLabel("Choose folder").setInputFiles(folder);
+
+    await expect(page.getByText("30 files selected")).toBeVisible();
+    await expect(page.getByText(/10 were left out/)).toBeVisible();
+    await page.getByRole("button", { name: "Import selected photographs" }).click();
+    await expect(page.getByLabel("30 photos accepted")).toBeVisible();
+    await expect(page.getByRole("region", { name: "Files that need attention" })).toHaveCount(0);
+  });
+
+  test("small galleries and keep-everything targets are explained, and previews close with Escape", async ({
+    page,
+  }) => {
+    const gallery = demoGallery();
+    await uploadGallery(page, gallery.valid.slice(0, 9));
+    await expect(page.getByLabel("9 photos accepted")).toBeVisible();
+    await expect(page.getByText(/Add at least 1 more photograph to continue/)).toBeVisible();
+    await expect(page.getByRole("button", { name: "Save brief and target" })).toBeDisabled();
+
+    const opener = page.getByRole("button", { name: /^Open / }).first();
+    await opener.click();
+    await expect(page.getByRole("dialog")).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    await expect(opener).toBeFocused();
+
+    await page.getByRole("button", { name: /01\s*Gallery/ }).click();
+    await page.getByLabel("Choose files").setInputFiles(gallery.valid.slice(9, 10));
+    await page.getByRole("button", { name: "Import selected photographs" }).click();
+    await expect(page.getByLabel("10 photos accepted")).toBeVisible();
+
+    await page.getByLabel("Creative brief").fill(brief);
+    await page.getByLabel("Target number of photographs").fill("10");
+    await page.getByRole("button", { name: "Save brief and target" }).click();
+    await expect(page.getByRole("alert")).toContainText("smaller than the 10 accepted photos");
+    await saveBrief(page, 9);
   });
 });
 

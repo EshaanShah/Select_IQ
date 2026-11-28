@@ -56,14 +56,61 @@ describe("proposal review grid", () => {
     const all = proposalFixture().recommendations.map((item) => item.photoId);
     await renderWithProposal(withRemoved(proposalFixture(), all));
     expect(screen.getByText("0 of 5 selected")).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Export CSV (0 photos)" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Export CSV (0 photos)" })).toBeEnabled();
   });
 
-  it("links the export to the remaining-filename CSV", async () => {
+  it("downloads the remaining-filename CSV through a same-origin blob", async () => {
     await renderWithProposal(withRemoved(proposalFixture(), ["photo-2"]));
-    const link = screen.getByRole("link", { name: "Export CSV (4 photos)" });
-    expect(link.getAttribute("href")).toMatch(/\/projects\/project-1\/recommendations\/export$/);
-    expect(link).toHaveAttribute("download");
+    const createObjectURL = vi.fn(() => "blob:selectiq-export");
+    const original = { create: URL.createObjectURL, revoke: URL.revokeObjectURL };
+    Object.assign(URL, { createObjectURL, revokeObjectURL: vi.fn() });
+    const click = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
+    fetchMock.mockResolvedValueOnce(
+      new Response("photo_id,original_filename\n", {
+        status: 200,
+        headers: { "Content-Disposition": 'attachment; filename="selectiq-project-v1.csv"' },
+      }),
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "Export CSV (4 photos)" }));
+
+    expect(await screen.findByText("Saved selectiq-project-v1.csv to your downloads.")).toBeInTheDocument();
+    expect(fetchMock.mock.lastCall?.[0]).toMatch(/\/projects\/project-1\/recommendations\/export$/);
+    expect(createObjectURL).toHaveBeenCalledOnce();
+    expect(click).toHaveBeenCalledOnce();
+    click.mockRestore();
+    Object.assign(URL, { createObjectURL: original.create, revokeObjectURL: original.revoke });
+  });
+
+  it("explains a failed export instead of navigating to an error page", async () => {
+    await renderWithProposal();
+    fetchMock.mockResolvedValueOnce(response({ detail: "Project project-1 has no proposal yet." }, 404));
+
+    fireEvent.click(screen.getByRole("button", { name: "Export CSV (5 photos)" }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent("has no proposal yet");
+  });
+
+  it("closes the photo preview with Escape and returns focus", async () => {
+    const grid = await renderWithProposal();
+    const opener = within(grid).getAllByRole("button", { name: /^Open / })[0];
+    opener.focus();
+    fireEvent.click(opener);
+
+    const dialog = screen.getByRole("dialog");
+    expect(dialog.parentElement).toBe(document.body);
+    expect(within(dialog).getByRole("button", { name: "Close" })).toHaveFocus();
+
+    const close = within(dialog).getByRole("button", { name: "Close" });
+    fireEvent.keyDown(document, { key: "Tab", shiftKey: true });
+    expect(close).toHaveFocus();
+    fireEvent.keyDown(document, { key: "Tab" });
+    expect(close).toHaveFocus();
+
+    fireEvent.keyDown(document, { key: "Escape" });
+
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(opener).toHaveFocus();
   });
 
   it("explains failed removals", async () => {

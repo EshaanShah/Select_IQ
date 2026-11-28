@@ -28,6 +28,11 @@ def validate_embedding(value: np.ndarray, expected_dimension: int | None = None)
     return vector.astype(np.float32, copy=False)
 
 
+# Bumped when text encoding changes: v2 encodes briefs past CLIP's 77-token window in pieces,
+# so vectors cached by v1 (which truncated them) must not be reused.
+TEXT_ENCODING_VERSION = "v2"
+
+
 class NumpyEmbeddingCache:
     def __init__(self, root: Path):
         self.root = root
@@ -36,7 +41,7 @@ class NumpyEmbeddingCache:
         return self.root / "embeddings" / fingerprint / f"{content_hash}.npy"
 
     def prompt_path(self, fingerprint: str, prompt_hash: str) -> Path:
-        return self.root / "prompts" / fingerprint / f"{prompt_hash}.npy"
+        return self.root / "prompts" / TEXT_ENCODING_VERSION / fingerprint / f"{prompt_hash}.npy"
 
     def load(self, path: Path, expected_dimension: int | None = None) -> np.ndarray | None:
         if not path.is_file():
