@@ -35,3 +35,7 @@ demo_gallery_2/
 .DS_Store
 .idea/
 .vscode/
+
+# Test coverage data
+.coverage
+htmlcov/

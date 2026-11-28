@@ -45,6 +45,21 @@ Our proposed remediation is to generate one global rubric from the creative brie
 | 33 | API credentials could leak as the system evolves. | Low with current server-side configuration | High | Keep credentials in ignored environment files, never include them in frontend bundles or logs, add secret scanning, and rotate any exposed key immediately. |
 | 34 | Test coverage may be difficult for reviewers to map to user stories. | High as a documentation problem | Medium | Create a concise A-01–A-10 map connecting acceptance criteria to automated and manual checks. Maintain it as part of each issue’s completion criteria. |
 
+## Remediation status (branch `red-team-fixes`)
+
+| # | Finding | Status | Guarded by |
+|---|---|---|---|
+| 9 | Excess uploads read before rejection | Fixed. The browser trims the selection to the remaining space and skips non-JPEG/hidden files. The server stops at capacity before reading further streams and stores one summarized `gallery_limit_reached` failure. | `test_red_team_edge_cases.py`, `validation.test.ts`, e2e |
+| 10, 11, 16 | Analysis runs when nothing must be chosen; gallery-size rules | Fixed by rule. A brief and target can be saved only for a gallery of at least 10 photos (`SELECTIQ_MIN_GALLERY_SIZE`), and the target must be smaller than the gallery, so every analysis has a real choice to make. | `test_red_team_edge_cases.py`, `test_prompt_target_validation.py`, `RedTeamFixes.test.tsx`, e2e |
+| 12 | Blank, punctuation-only, repeated-character, very long, or malicious briefs | Fixed in two layers. Local rules on client and server: 3–300 trimmed characters (about 60–70 CLIP tokens, so a brief is encoded in one piece), at least one letter in any script, not a single repeated character. Then the Groq model screens the brief (gibberish, prompt injection, code/markup, harmful, off-topic) and its reason is shown on rejection. Screening fails open when Groq is unreachable so an outage never blocks the photographer. The interpretation prompt also wraps the brief as untrusted data. | `test_red_team_edge_cases.py`, `validation.test.ts`, live check against `qwen/qwen3.8-27b` |
+| 12 | Long briefs silently cut at CLIP's 77 tokens | Fixed. The 300-character limit keeps briefs inside the window; the rare brief that still exceeds it is split at sentence, then word, boundaries and encoded as the normalized mean of the pieces. A 435-character brief's final sentence went from 0.38 to 0.75 similarity with that sentence alone. | `test_red_team_edge_cases.py` (real tokenizer) |
+| 14 | Folder upload | Verified in Chromium and WebKit (Safari engine): folders with subfolders, hidden files, and more than 30 photos import correctly. The input resets so the same folder can be chosen again. | e2e |
+| 15 | Photo preview could not be closed | Fixed. The preview renders in a portal on `<body>` (it was trapped inside the sticky side rail), closes on Escape, backdrop, or Close, traps focus, and returns focus to the opener, including in Safari. | `ReviewGrid.test.tsx`, e2e |
+| 21 | CSV export downloaded nothing | Fixed. Export fetches the CSV and saves it through a same-origin blob link, reports success, and shows the API error instead of navigating to an error page. | `ReviewGrid.test.tsx`, e2e |
+| 22 | "Start new cull" appeared to erase the previous project | Fixed. "Recent culls" lists earlier projects (`GET /projects`) to reopen or delete after confirmation (`DELETE /projects/{id}` removes records, working copies, thumbnails, and exports; originals are never touched). | `test_red_team_edge_cases.py`, `RedTeamFixes.test.tsx` |
+| 13 | Low-match brief warning | Deferred: needs calibration on real galleries. |  |
+| 1–8, 29–32 | Galleries above 36 photos | Deferred to the Beta multi-batch design below. |  |
+
 ## Prioritized implementation outline
 
 ### Immediate: validation and clarity

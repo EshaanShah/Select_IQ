@@ -74,6 +74,8 @@ Playwright starts its own API on :8765, with a fresh temporary database, and its
 - **Happy path:** upload → brief and target → analysis → 5 choices → proposal → remove → export, plus CSV checks. The proposal must change after the choices.
 - **Failure paths:** corrupt and unsupported files, a target that's too large, the API being unreachable, then recovery.
 - **Reproducibility:** two fresh projects produce the same proposals and the same CSV filenames.
+- **Folder upload:** a folder with a subfolder, hidden files, and a PNG imports only its JPEGs; a 40-photo folder is trimmed to 30 before upload; both pickers keep their modes after navigating.
+- **Gallery rules:** fewer than 10 photos blocks the brief, a target equal to the gallery size is rejected, and the photo preview closes with Escape.
 
 The real-AI scenario expects "AI-informed proposal" with ViT-B-32 and Groq.
 
@@ -87,4 +89,8 @@ The real-AI scenario expects "AI-informed proposal" with ViT-B-32 and Groq.
 | "Only N photographs finished analysis…" | Some photos failed analysis. **Retry analysis**, or lower the target |
 | "AI interpretation unavailable — using basic relevance" | Groq failed: no key, a rate limit, or a timeout. Use **Retry AI interpretation**, then generate again |
 | "Groq returned HTTP 429: Rate limit reached … (ITPM): Limit 7000" | The free tier allows about 7,000 input tokens per minute, and one 18-photo interpretation uses about 4,600. Wait about 20 seconds and **Retry AI interpretation**. Don't run the real-AI Playwright test right before a live demo |
+| "Add at least N more photographs to continue" | A cull needs at least 10 photos (`SELECTIQ_MIN_GALLERY_SIZE`). Import more from the Gallery step |
+| "The target must be smaller than the N accepted photos" | Keeping every photo leaves nothing to cull. Choose a smaller target |
+| "This brief was not accepted (…)" | The Groq screening check flagged the brief as gibberish, instructions to the AI, code, harmful, or off-topic. Rewrite it as a description of the photos to keep. If Groq is unreachable, briefs are allowed through |
+| "This cull is still being analyzed" when deleting | Wait for analysis to finish, then delete it from **Recent culls** |
 | A CORS error in the browser console | Usually a 500 from the API. Check the API terminal; an un-migrated database is the most common cause (`scripts/dev.sh` migrates on start) |

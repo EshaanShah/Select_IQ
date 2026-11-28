@@ -1,7 +1,8 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import { thumbnailUrl } from "../api/client";
 import type { AcceptedPhoto } from "../types";
+import { Lightbox } from "./Lightbox";
 
 type PreviewPhoto = Pick<AcceptedPhoto, "photoId" | "originalFilename" | "state"> & {
   src: string;
@@ -20,6 +21,7 @@ const noPendingFiles: File[] = [];
 export function PhotoGallery({ projectId, photos, pendingFiles = noPendingFiles, compact = false }: Props) {
   const [pending, setPending] = useState<PreviewPhoto[]>([]);
   const [active, setActive] = useState<PreviewPhoto | null>(null);
+  const opener = useRef<HTMLElement | null>(null);
 
   useEffect(() => {
     if (typeof URL.createObjectURL !== "function") return;
@@ -61,7 +63,14 @@ export function PhotoGallery({ projectId, photos, pendingFiles = noPendingFiles,
       <ul className={compact ? "photo-gallery compact" : "photo-gallery"} aria-label="Gallery previews">
         {items.map((photo, index) => (
           <li key={photo.photoId} className={`photo-tile ${photo.state}`}>
-            <button type="button" onClick={() => setActive(photo)} aria-label={`Open ${photo.originalFilename}`}>
+            <button
+              type="button"
+              onClick={(event) => {
+                opener.current = event.currentTarget;
+                setActive(photo);
+              }}
+              aria-label={`Open ${photo.originalFilename}`}
+            >
               <img src={photo.src} alt={photo.originalFilename} loading="lazy" />
               <span className="photo-shade" />
               <span className="photo-index">{String(index + 1).padStart(2, "0")}</span>
@@ -74,17 +83,15 @@ export function PhotoGallery({ projectId, photos, pendingFiles = noPendingFiles,
         ))}
       </ul>
       {active && (
-        <div className="lightbox" role="dialog" aria-modal="true" aria-label={active.originalFilename}>
-          <button className="lightbox-backdrop" type="button" onClick={() => setActive(null)} aria-label="Close preview" />
-          <figure>
-            <img src={active.src} alt={active.originalFilename} />
-            <figcaption>
-              <span>{active.originalFilename}</span>
-              <button type="button" onClick={() => setActive(null)}>Close</button>
-            </figcaption>
-            {active.error && <p className="error">{active.error}</p>}
-          </figure>
-        </div>
+        <Lightbox
+          label={active.originalFilename}
+          src={active.src}
+          caption={active.originalFilename}
+          onClose={() => setActive(null)}
+          opener={opener.current}
+        >
+          {active.error && <p className="error">{active.error}</p>}
+        </Lightbox>
       )}
     </>
   );

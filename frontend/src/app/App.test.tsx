@@ -190,8 +190,8 @@ describe("prompt and target", () => {
     fetchMock.mockResolvedValueOnce(
       response({
         projectId: "project-1",
-        acceptedCount: 4,
-        remainingCapacity: 26,
+        acceptedCount: 12,
+        remainingCapacity: 18,
         failures: [],
         prompt: null,
         target: null,
@@ -214,8 +214,8 @@ describe("prompt and target", () => {
     fetchMock.mockResolvedValueOnce(
       response({
         projectId: "project-1",
-        acceptedCount: 4,
-        remainingCapacity: 26,
+        acceptedCount: 12,
+        remainingCapacity: 18,
         failures: [],
         prompt: null,
         target: null,
@@ -227,11 +227,11 @@ describe("prompt and target", () => {
       target: { value: "Keep the strongest moments." },
     });
     fireEvent.change(screen.getByLabelText("Target number of photographs"), {
-      target: { value: "5" },
+      target: { value: "13" },
     });
     fireEvent.click(screen.getByRole("button", { name: "Save brief and target" }));
 
-    expect(await screen.findByRole("alert")).toHaveTextContent(/target.*4|accepted.*4/i);
+    expect(await screen.findByRole("alert")).toHaveTextContent(/target.*12|accepted.*12/i);
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 });

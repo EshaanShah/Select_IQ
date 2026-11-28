@@ -24,7 +24,7 @@ def test_prompt_and_target_survive_a_fresh_local_session(tmp_path, jpeg_bytes: b
     project = first_session.create_project()
     first_session.import_photos(
         project.id,
-        [PhotoUpload(f"photo-{index}.jpg", BytesIO(jpeg_bytes)) for index in range(6)],
+        [PhotoUpload(f"photo-{index}.jpg", BytesIO(jpeg_bytes)) for index in range(10)],
     )
     prompt = "Prioritize candid emotion, relationships, and celebration."
     first_session.set_prompt_and_target(project.id, prompt, 5)
@@ -45,7 +45,7 @@ def test_prompt_and_target_are_isolated_by_project(tmp_path, jpeg_bytes: bytes) 
     for project in (first, second):
         service.import_photos(
             project.id,
-            [PhotoUpload(f"photo-{index}.jpg", BytesIO(jpeg_bytes)) for index in range(5)],
+            [PhotoUpload(f"photo-{index}.jpg", BytesIO(jpeg_bytes)) for index in range(10)],
         )
 
     service.set_prompt_and_target(first.id, "Sports action and athlete emotion.", 3)

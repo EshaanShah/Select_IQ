@@ -86,15 +86,16 @@ def test_target_cannot_exceed_accepted_photo_count(
         project_service.set_prompt_and_target(project.id, "Keep emotional moments.", 5)
 
 
-def test_target_equal_to_accepted_photo_count_is_valid(
+def test_target_equal_to_accepted_photo_count_is_rejected(
     project_service: ProjectService, jpeg_bytes: bytes
 ) -> None:
     project = project_service.create_project()
     add_photos(project_service, project.id, jpeg_bytes, 5)
 
-    updated = project_service.set_prompt_and_target(project.id, "Keep every moment.", 5)
+    with pytest.raises(ValidationError, match="smaller than the 5 accepted photos"):
+        project_service.set_prompt_and_target(project.id, "Keep every moment.", 5)
 
-    assert updated.target_count == 5
+    assert project_service.set_prompt_and_target(project.id, "Keep every moment.", 4).target_count == 4
 
 
 def test_target_is_rejected_when_project_has_no_accepted_photos(
@@ -110,7 +111,7 @@ def test_nonblank_unicode_prompt_is_preserved_exactly(
     project_service: ProjectService, jpeg_bytes: bytes
 ) -> None:
     project = project_service.create_project()
-    add_photos(project_service, project.id, jpeg_bytes, 1)
+    add_photos(project_service, project.id, jpeg_bytes, 2)
     prompt = "  Prioritize Jos\u00e9’s joy 🎉 and the family’s quiet moments.  "
 
     updated = project_service.set_prompt_and_target(project.id, prompt, 1)

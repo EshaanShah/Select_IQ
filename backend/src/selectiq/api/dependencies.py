@@ -7,6 +7,11 @@ from selectiq.application.preference_service import PreferenceService
 from selectiq.application.project_service import ProjectService
 from selectiq.application.proposal_signals import ProjectSignalProvider
 from selectiq.application.recommendation_service import RecommendationService
+from selectiq.infrastructure.brief_screener import (
+    BriefScreener,
+    GroqBriefScreener,
+    ScriptedBriefScreener,
+)
 from selectiq.infrastructure.embedding_cache import NumpyEmbeddingCache
 from selectiq.infrastructure.image_store import LocalImageStore
 from selectiq.infrastructure.model_adapters import DeterministicVisualEncoder, OpenClipVisualEncoder
@@ -55,7 +60,13 @@ def get_image_store() -> LocalImageStore:
 @lru_cache
 def get_project_service() -> ProjectService:
     settings = get_settings()
-    return ProjectService(get_repository(), get_image_store(), settings.max_gallery_size)
+    return ProjectService(
+        get_repository(),
+        get_image_store(),
+        settings.max_gallery_size,
+        settings.min_gallery_size,
+        build_screener(settings) if settings.brief_screening else None,
+    )
 
 
 @lru_cache
@@ -92,6 +103,13 @@ def build_reasoner(settings: Settings) -> BriefReasoner:
     if settings.reasoner == "fake":
         return ScriptedBriefReasoner()
     raise ValueError(f"Unknown reasoner: {settings.reasoner}")
+
+
+def build_screener(settings: Settings) -> BriefScreener:
+    reasoner = build_reasoner(settings)
+    if isinstance(reasoner, GroqBriefReasoner):
+        return GroqBriefScreener(reasoner)
+    return ScriptedBriefScreener()
 
 
 @lru_cache

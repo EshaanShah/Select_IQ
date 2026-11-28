@@ -1,6 +1,6 @@
 from pathlib import Path
 
-from pydantic import AliasChoices, Field
+from pydantic import AliasChoices, Field, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -13,6 +13,7 @@ class Settings(BaseSettings):
     fixture_root: Path = Path("private-fixtures")
     database_url: str = "sqlite:///var/selectiq.sqlite3"
     max_gallery_size: int = Field(default=30, ge=1)
+    min_gallery_size: int = Field(default=10, ge=2)
     max_file_size_bytes: int = Field(default=25 * 1024 * 1024, ge=1)
     max_decoded_pixels: int = Field(default=60_000_000, ge=1)
     comparison_budget: int = 5
@@ -29,7 +30,17 @@ class Settings(BaseSettings):
     groq_model: str = "qwen/qwen3.8-27b"
     reasoner_timeout_seconds: float = Field(default=45, gt=0)
     reasoner_max_requests_per_project: int = Field(default=20, ge=1)
+    # Ask the generative model to screen each new brief before it is saved.
+    brief_screening: bool = True
     cors_origins: str = "http://localhost:5173,http://127.0.0.1:5173"
+
+    @model_validator(mode="after")
+    def _gallery_limits_are_consistent(self) -> "Settings":
+        if self.min_gallery_size > self.max_gallery_size:
+            raise ValueError(
+                "SELECTIQ_MIN_GALLERY_SIZE cannot exceed SELECTIQ_MAX_GALLERY_SIZE."
+            )
+        return self
 
     @property
     def allowed_origins(self) -> list[str]:

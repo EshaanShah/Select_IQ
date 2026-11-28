@@ -110,10 +110,10 @@ def test_export_never_contains_unseen_gallery_photos(
 def test_duplicate_filenames_keep_separate_identity(
     stack: AiStack, recommendation_service: RecommendationService
 ) -> None:
-    first, second = distinct_jpegs(2)
+    # Three same-named photos with a target of two: a target must leave something to cull.
     project_id = stack.analyzed_gallery(
         target=2,
-        uploads=[PhotoUpload("same.jpg", BytesIO(first)), PhotoUpload("same.jpg", BytesIO(second))],
+        uploads=[PhotoUpload("same.jpg", BytesIO(content)) for content in distinct_jpegs(3)],
     )
     proposal = recommendation_service.generate(project_id)
     kept, dropped = proposal.items[0].photo_id, proposal.items[1].photo_id

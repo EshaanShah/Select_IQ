@@ -1,6 +1,7 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 
 import { thumbnailUrl } from "../../shared/api/client";
+import { Lightbox } from "../../shared/components/Lightbox";
 import type { Recommendation } from "../../shared/types";
 
 type ReviewGridProps = {
@@ -19,6 +20,7 @@ export function ReviewGrid({
   onRestore,
 }: ReviewGridProps) {
   const [preview, setPreview] = useState<Recommendation | null>(null);
+  const opener = useRef<HTMLElement | null>(null);
   return (
     <><ul className="review-grid" aria-label="Proposed photographs">
       {recommendations.map((item) => {
@@ -30,7 +32,7 @@ export function ReviewGrid({
             aria-label={item.removed ? `${name}, removed` : `${name}, rank ${item.rank}`}
           >
             <div className="thumb">
-              <button className="review-preview" type="button" onClick={() => setPreview(item)} aria-label={`Open ${name}`}>
+              <button className="review-preview" type="button" onClick={(event) => { opener.current = event.currentTarget; setPreview(item); }} aria-label={`Open ${name}`}>
                 <img src={thumbnailUrl(projectId, item.photoId)} alt={name} loading="lazy" />
               </button>
               <span className="rank">{item.rank}</span>
@@ -67,13 +69,13 @@ export function ReviewGrid({
         );
       })}
     </ul>{preview && (
-      <div className="lightbox" role="dialog" aria-modal="true" aria-label={preview.originalFilename}>
-        <button className="lightbox-backdrop" type="button" onClick={() => setPreview(null)} aria-label="Close preview" />
-        <figure>
-          <img src={thumbnailUrl(projectId, preview.photoId)} alt={preview.originalFilename} />
-          <figcaption><span>#{preview.rank} · {preview.originalFilename}</span><button type="button" onClick={() => setPreview(null)}>Close</button></figcaption>
-        </figure>
-      </div>
+      <Lightbox
+        label={preview.originalFilename}
+        src={thumbnailUrl(projectId, preview.photoId)}
+        caption={`#${preview.rank} · ${preview.originalFilename}`}
+        onClose={() => setPreview(null)}
+        opener={opener.current}
+      />
     )}</>
   );
 }

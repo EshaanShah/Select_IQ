@@ -37,7 +37,8 @@ def test_generates_and_persists_five_distinct_analyzed_photos_from_eighteen(stac
 def test_every_real_signal_reaches_the_ranking(stack: AiStack) -> None:
     project_id = stack.analyzed_gallery(18)
 
-    proposal = stack.recommendations().generate(project_id, 18)
+    # 17 of 18: a target equal to the gallery size skips ranking entirely.
+    proposal = stack.recommendations().generate(project_id, 17)
 
     def spread(name: str) -> set[float]:
         return {round(item.contributions[name], 6) for item in proposal.items}
@@ -75,7 +76,7 @@ def test_failed_ai_guidance_falls_back_and_is_reported(project_service, tmp_path
     project_id = stack.analyzed_gallery(18)
 
     proposal = stack.recommendations(genuine_encoder=True, genuine_reasoner=True).generate(
-        project_id, 18
+        project_id, 17
     )
 
     assert all(item.contributions["ai_guidance"] == 0.0 for item in proposal.items)
@@ -179,10 +180,10 @@ def test_projects_are_isolated(stack: AiStack) -> None:
 
 
 def test_duplicate_filenames_are_proposed_as_distinct_photos(stack: AiStack) -> None:
-    first, second = distinct_jpegs(2)
+    # Three same-named photos with a target of two: a target must leave something to cull.
     project_id = stack.analyzed_gallery(
         target=2,
-        uploads=[PhotoUpload("same.jpg", BytesIO(first)), PhotoUpload("same.jpg", BytesIO(second))],
+        uploads=[PhotoUpload("same.jpg", BytesIO(content)) for content in distinct_jpegs(3)],
     )
 
     proposal = stack.recommendations().generate(project_id)

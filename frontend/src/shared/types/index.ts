@@ -15,6 +15,14 @@ export type ProjectCreated = {
   acceptedCount: number;
 };
 
+export type ProjectSummary = {
+  projectId: ProjectId;
+  createdAt: string | null;
+  prompt: string | null;
+  target: number | null;
+  acceptedCount: number;
+};
+
 export type AcceptedPhoto = {
   photoId: PhotoId;
   originalFilename: string;
@@ -33,12 +41,14 @@ export type ImportResult = {
   batchAcceptedCount: number;
   batchRejectedCount: number;
   acceptedCount: number;
+  minGallerySize?: number;
 };
 
 export type ProjectStatus = {
   projectId: ProjectId;
   acceptedCount: number;
   remainingCapacity: number;
+  minGallerySize?: number;
   photos?: AcceptedPhoto[];
   failures: ImportFailure[];
   prompt: string | null;

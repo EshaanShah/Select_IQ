@@ -1,6 +1,7 @@
 import time
 from io import BytesIO
 
+from conftest import make_jpeg
 from fastapi.testclient import TestClient
 
 from selectiq.api.main import create_app
@@ -31,7 +32,10 @@ def test_analysis_endpoint_reports_completion_and_cache_reuse(
     project_id = client.post("/projects").json()["projectId"]
     uploaded = client.post(
         f"/projects/{project_id}/photos",
-        files=[("files", ("photo.jpg", BytesIO(jpeg_bytes), "image/jpeg"))],
+        files=[
+            ("files", ("photo.jpg", BytesIO(jpeg_bytes), "image/jpeg")),
+            ("files", ("other.jpg", BytesIO(make_jpeg(color="#204060")), "image/jpeg")),
+        ],
     )
     photo_id = uploaded.json()["accepted"][0]["photoId"]
     brief = client.post(
@@ -47,7 +51,7 @@ def test_analysis_endpoint_reports_completion_and_cache_reuse(
         if status["analysisStatus"] == "completed":
             break
         time.sleep(0.01)
-    assert status["analysisCompleted"] == 1
+    assert status["analysisCompleted"] == 2
     assert status["analysisFailed"] == 0
     assert status["analysisModel"] == "deterministic-test"
     feature = project_service.repository.get_feature(photo_id)
