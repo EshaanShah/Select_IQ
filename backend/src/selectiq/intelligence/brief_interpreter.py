@@ -18,10 +18,11 @@ the failed batches.
 
 import hashlib
 import json
+import math
 import re
 import time
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from threading import Lock
 from uuid import uuid4
 
@@ -271,14 +272,21 @@ class BriefInterpreter:
         encoder: VisualEncoder,
         reasoner: BriefReasoner,
         max_provider_calls: int = 20,
+        photos_per_request: int = REQUEST_CAPACITY,
     ) -> None:
+        if not 1 <= photos_per_request <= REQUEST_CAPACITY:
+            raise ValueError(f"photos_per_request must be between 1 and {REQUEST_CAPACITY}.")
         self.repository = repository
         self.cache = cache
         self.encoder = encoder
         self.reasoner = reasoner
         self.max_provider_calls = max_provider_calls
+        # B-12: galleries larger than this are reviewed in batches of at most this many photos.
+        self.photos_per_request = photos_per_request
         self._progress: dict[str, tuple[int, int, int]] = {}
         self._progress_lock = Lock()
+        # B-12: when each project's current rate-limit wait ends (time.monotonic()).
+        self._rate_limit_waits: dict[str, float] = {}
 
     @staticmethod
     def label_photos(photos: Sequence[Photograph]) -> dict[str, Photograph]:
@@ -347,7 +355,7 @@ class BriefInterpreter:
             if (feature := self.repository.get_feature(photo.id)) is not None
         }
         target = project.target_count or len(analyzed)
-        if len(analyzed) > REQUEST_CAPACITY:
+        if len(analyzed) > self.photos_per_request:
             return self._run_batched(
                 project_id, brief, target, analyzed, relevance, record, used, fail
             )
@@ -366,7 +374,7 @@ class BriefInterpreter:
         )
         started = time.monotonic()
         try:
-            response = self.reasoner.interpret(request)
+            response = self._interpret(project_id, request)
         except ReasonerError as error:
             return fail(error.code, str(error), called=True, duration_ms=_elapsed(started))
         except Exception as error:  # noqa: BLE001 - never let a provider bug look like success
@@ -418,7 +426,29 @@ class BriefInterpreter:
                     vector,
                 )
             )
-        return plan_review_batches(candidates, REQUEST_CAPACITY)
+        return plan_review_batches(candidates, self.photos_per_request)
+
+    def rate_limit_wait(self, project_id: str) -> int | None:
+        """Whole seconds left in the project's current wait for Groq's rate limit, if any."""
+        with self._progress_lock:
+            ends = self._rate_limit_waits.get(project_id)
+        if ends is None:
+            return None
+        remaining = ends - time.monotonic()
+        return math.ceil(remaining - 1e-6) if remaining > 0 else None
+
+    def _interpret(self, project_id: str, request: ReasonerRequest) -> ReasonerResponse:
+        """Call the reasoner, recording any rate-limit wait so the UI can explain the pause."""
+
+        def waiting(seconds: float) -> None:
+            with self._progress_lock:
+                self._rate_limit_waits[project_id] = time.monotonic() + seconds
+
+        try:
+            return self.reasoner.interpret(replace(request, on_rate_limit_wait=waiting))
+        finally:
+            with self._progress_lock:
+                self._rate_limit_waits.pop(project_id, None)
 
     def review_progress(self, project_id: str) -> tuple[int, int, int] | None:
         """(completed, failed, total) review batches while a batched review is running."""
@@ -467,7 +497,7 @@ class BriefInterpreter:
         else:
             labeled = {
                 f"P{index:02d}": photos[photo_id]
-                for index, photo_id in enumerate(plan.representatives(REQUEST_CAPACITY), start=1)
+                for index, photo_id in enumerate(plan.representatives(self.photos_per_request), start=1)
             }
             try:
                 sheets = build_contact_sheets([(label, p.working_path) for label, p in labeled.items()])
@@ -484,7 +514,7 @@ class BriefInterpreter:
             started = time.monotonic()
             calls = 1
             try:
-                response = self.reasoner.interpret(request)
+                response = self._interpret(project_id, request)
                 rubric = parse_rubric(response.content)
             except ReasonerError as error:
                 return fail(error.code, str(error), True, duration_ms=_elapsed(started))
@@ -511,7 +541,8 @@ class BriefInterpreter:
         try:
             for index in pending:
                 batch, called = self._review_batch(
-                    brief, target, rubric, index, total, plan.batches[index], photos, relevance,
+                    project_id, brief, target, rubric, index, total, plan.batches[index], photos,
+                    relevance,
                     len(analyzed),
                 )
                 calls += int(called)
@@ -575,7 +606,8 @@ class BriefInterpreter:
         return interpretation
 
     def _review_batch(
-        self, brief, target, rubric, index, total, photo_ids, photos, relevance, gallery_size
+        self, project_id, brief, target, rubric, index, total, photo_ids, photos, relevance,
+        gallery_size,
     ) -> tuple[ReviewBatch, bool]:
         """Review one batch; the flag says whether a Groq request was actually made."""
         labeled = {f"P{position:02d}": photos[pid] for position, pid in enumerate(photo_ids, 1)}
@@ -599,7 +631,7 @@ class BriefInterpreter:
         )
         started = time.monotonic()
         try:
-            response: ReasonerResponse = self.reasoner.interpret(request)
+            response: ReasonerResponse = self._interpret(project_id, request)
         except ReasonerError as error:
             return ReviewBatch(**failed, error_code=error.code, error_message=str(error),
                                duration_ms=_elapsed(started)), True

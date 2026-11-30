@@ -67,6 +67,8 @@ export function InterpretationPanel({ projectId, target }: Props) {
   const batchesTotal = interpretation.reviewBatchesTotal ?? 0;
   const batchesCompleted = interpretation.reviewBatchesCompleted ?? 0;
   const batchesFailed = interpretation.reviewBatchesFailed ?? 0;
+  const waitSeconds = interpretation.rateLimitWaitSeconds ?? null;
+  const currentBatch = Math.min(batchesCompleted + batchesFailed + 1, batchesTotal);
   const failedBatches = (interpretation.reviewBatches ?? []).filter((batch) => batch.status === "failed");
   const showsRubric = status === "completed" || status === "partial";
   const guided = interpretation.rankingBasis === "guided";
@@ -83,13 +85,18 @@ export function InterpretationPanel({ projectId, target }: Props) {
         <p className="section-kicker">AI reading</p>
         <h2>AI brief interpretation</h2>
         {status === "running" && batchesTotal === 0 && (
-          <p>Interpreting your brief against the gallery…</p>
+          <p>
+            {waitSeconds !== null
+              ? `Waiting for Groq's rate limit (about ${waitSeconds} s)…`
+              : "Interpreting your brief against the gallery…"}
+          </p>
         )}
         {status === "running" && batchesTotal > 0 && (
           <>
             <p>
-              Groq is reviewing photo batch{" "}
-              {Math.min(batchesCompleted + batchesFailed + 1, batchesTotal)} of {batchesTotal}…
+              {waitSeconds !== null
+                ? `Waiting for Groq's rate limit (about ${waitSeconds} s) before photo batch ${currentBatch} of ${batchesTotal}…`
+                : `Groq is reviewing photo batch ${currentBatch} of ${batchesTotal}…`}
             </p>
             <div
               className="batch-progress"

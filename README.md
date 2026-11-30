@@ -99,30 +99,34 @@ an error code and the UI shows "AI interpretation unavailable — using basic re
 retry button. Each project may make at most `SELECTIQ_REASONER_MAX_REQUESTS_PER_PROJECT` model
 calls.
 
-### Galleries larger than 36 photos (B-01)
+### Large galleries (B-01, B-12)
 
-One Groq request holds at most three contact sheets of twelve photos. A gallery that fits (36 or
-fewer photos) is interpreted in that one call, exactly as above. A larger gallery is reviewed in
-batches:
+One Groq request holds at most three contact sheets of twelve photos (36 photos), and at most
+`SELECTIQ_REASONER_PHOTOS_PER_REQUEST` photos (P, default 30). A gallery of P or fewer photos is
+interpreted in that one call, exactly as above. A larger gallery is reviewed in batches:
 
 ```
 Upload → local embeddings → shared project rubric → similarity grouping → bounded contact-sheet
 batches → batch guidance → global local ranking → pairwise refinement → exactly-K proposal
 ```
 
-One rubric call turns the brief and up to 36 representative photos into the favor/avoid
-descriptors. The gallery is then split into balanced batches of at most 36 photos, keeping
+One rubric call turns the brief and up to P representative photos into the favor/avoid
+descriptors. The gallery is then split into balanced batches of at most P photos, keeping
 duplicates and near-duplicates together, and each batch returns only per-photo notes judged
 against that same rubric. Scoring stays local and gallery-wide. If a batch fails, the
 interpretation is **partial**: the rubric still scores every photo, notes from all batches are
 withheld, and **Retry failed batches** re-runs only those batches. Requests needed are
-`1 + ceil(N / 36)`: 3 at 37 photos, 4 at 100, and 10 at 300. Each counts against the per-project
-limit, which is checked before any call.
+`1 + ceil(N / P)`: with the default P = 30, that's 3 at 37 photos, 5 at 100, and 11 at 300. Each
+counts against the per-project limit, which is checked before any call.
 
 `SELECTIQ_MAX_GALLERY_SIZE` defaults to 30 (the kiosk size). It can be raised to 300, the
 benchmarked ceiling; set `VITE_SELECTIQ_MAX_GALLERY_SIZE` to match. On Groq's free tier, back-to-back
-batch requests usually hit the 7,000-tokens-per-minute limit, so large galleries often need a
-retry. Design, determinism, failure policy, benchmark results, and limits are in
+batch requests hit the 7,000-tokens-per-minute limit. SelectIQ waits as long as Groq asks, up to
+`SELECTIQ_REASONER_RATE_LIMIT_MAX_WAIT_SECONDS` (default 120) per request, and the panel shows the
+wait (B-12, [decision](docs/decisions/2026-11-30-b12-groq-rate-limit-pacing.md)). Groq refuses
+a request whose estimated size exceeds the whole per-minute allowance (HTTP 413); on the free tier
+that happened at about 34 photos per request, which is why P defaults to 30. On a paid tier with a
+higher limit, set `SELECTIQ_REASONER_PHOTOS_PER_REQUEST=36` for fewer, larger requests. Design, determinism, failure policy, benchmark results, and limits are in
 [the B-01 decision](docs/decisions/2026-11-28-b01-batched-gallery-review.md). To run the benchmark:
 
 ```bash
