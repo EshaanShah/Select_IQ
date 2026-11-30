@@ -153,7 +153,7 @@ describe("red-team fixes", () => {
     await waitFor(() => expect(screen.queryByText("Wedding toasts")).not.toBeInTheDocument());
     const [url, init] = fetchMock.mock.lastCall!;
     expect(String(url)).toMatch(/\/projects\/project-old$/);
-    expect(init).toEqual({ method: "DELETE" });
+    expect(init).toEqual({ method: "DELETE", credentials: "include" });
     expect(within(screen.getByText("Recent culls").closest("details")!).getByText(/No earlier culls/)).toBeInTheDocument();
   });
 

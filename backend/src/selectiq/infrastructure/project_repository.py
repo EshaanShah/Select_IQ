@@ -33,6 +33,7 @@ from sqlalchemy.orm import (
     sessionmaker,
 )
 
+from selectiq.domain.access import can_access, current_owner
 from selectiq.domain.enums import ProcessingState
 from selectiq.domain.models import (
     BriefInterpretation,
@@ -121,6 +122,8 @@ class ProjectRow(Base):
     )
     brief_text: Mapped[str | None] = mapped_column(Text, nullable=True)
     target_count: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    # B-13: SHA-256 of the creating browser's visitor cookie; NULL for system-created projects.
+    owner_hash: Mapped[str | None] = mapped_column(String(64), nullable=True, index=True)
     photos: Mapped[list["PhotoRow"]] = relationship(
         back_populates="project", cascade="all, delete-orphan"
     )
@@ -352,6 +355,11 @@ class FeedbackRepository(Protocol):
     def get(self, project_id: str) -> SatisfactionFeedback | None: ...
 
 
+def _owned_by_acting_visitor() -> tuple:
+    owner = current_owner()
+    return () if owner is None else (ProjectRow.owner_hash == owner,)
+
+
 def create_session_factory(database_url: str) -> sessionmaker[Session]:
     connect_args = {"check_same_thread": False} if database_url.startswith("sqlite") else {}
     engine = create_engine(database_url, pool_pre_ping=True, connect_args=connect_args)
@@ -401,7 +409,7 @@ class SqlProjectRepository:
 
     def save(self, project: Project) -> None:
         with self.session_factory.begin() as session:
-            session.add(ProjectRow(id=UUID(project.id)))
+            session.add(ProjectRow(id=UUID(project.id), owner_hash=current_owner()))
 
     def get(self, project_id: str) -> Project | None:
         project_uuid = self._uuid(project_id)
@@ -409,8 +417,8 @@ class SqlProjectRepository:
             return None
         with self.session_factory() as session:
             row = session.get(ProjectRow, project_uuid)
-            if row is None:
-                return None
+            if row is None or not can_access(row.owner_hash):
+                return None  # another visitor's project is indistinguishable from a missing one
             photo_rows = session.scalars(
                 select(PhotoRow).where(PhotoRow.project_id == project_uuid).order_by(PhotoRow.id)
             ).all()
@@ -429,7 +437,10 @@ class SqlProjectRepository:
     def list_projects(
         self, limit: int = 50
     ) -> list[tuple[str, datetime | None, str | None, int | None, int]]:
-        """Newest projects first, as (id, created_at, brief, target, photo count)."""
+        """Newest projects first, as (id, created_at, brief, target, photo count).
+
+        A visitor lists only the projects their browser created; the system lists all.
+        """
         photo_count = (
             select(func.count())
             .select_from(PhotoRow)
@@ -446,6 +457,7 @@ class SqlProjectRepository:
                     ProjectRow.target_count,
                     photo_count,
                 )
+                .where(*_owned_by_acting_visitor())
                 .order_by(ProjectRow.created_at.desc(), ProjectRow.id)
                 .limit(limit)
             ).all()
@@ -463,7 +475,8 @@ class SqlProjectRepository:
         if project_uuid is None:
             return False
         with self._write_lock, self.session_factory.begin() as session:
-            if session.get(ProjectRow, project_uuid) is None:
+            row = session.get(ProjectRow, project_uuid)
+            if row is None or not can_access(row.owner_hash):
                 return False
             photo_ids = select(PhotoRow.id).where(PhotoRow.project_id == project_uuid)
             interpretation_ids = select(BriefInterpretationRow.id).where(

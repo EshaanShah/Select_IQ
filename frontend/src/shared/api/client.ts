@@ -12,6 +12,9 @@ import type {
 } from "../types";
 
 const apiBaseUrl = import.meta.env.VITE_SELECTIQ_API_URL ?? "http://localhost:8000";
+// The API identifies each browser by an HttpOnly visitor cookie (B-13). The API runs on a
+// different origin than the page, so every request must opt in to sending it.
+export const withVisitor = (init?: RequestInit): RequestInit => ({ ...init, credentials: "include" });
 
 export class ApiError extends Error {
   constructor(
@@ -26,7 +29,7 @@ export class ApiError extends Error {
 export async function apiRequest<T>(path: string, init?: RequestInit): Promise<T> {
   let response: Response;
   try {
-    response = await fetch(`${apiBaseUrl}${path}`, init);
+    response = await fetch(`${apiBaseUrl}${path}`, withVisitor(init));
   } catch {
     throw new ApiError(
       `SelectIQ cannot reach its local API at ${apiBaseUrl}. Start it with scripts/dev.sh and try again.`,
@@ -59,7 +62,7 @@ export function listProjects(): Promise<ProjectSummary[]> {
 export async function deleteProject(projectId: string): Promise<void> {
   let response: Response;
   try {
-    response = await fetch(`${apiBaseUrl}/projects/${projectId}`, { method: "DELETE" });
+    response = await fetch(`${apiBaseUrl}/projects/${projectId}`, withVisitor({ method: "DELETE" }));
   } catch {
     throw new ApiError(
       `SelectIQ cannot reach its local API at ${apiBaseUrl}. Start it with scripts/dev.sh and try again.`,
@@ -154,7 +157,7 @@ export function exportUrl(projectId: string): string {
 export async function downloadExport(projectId: string): Promise<string> {
   let response: Response;
   try {
-    response = await fetch(exportUrl(projectId));
+    response = await fetch(exportUrl(projectId), withVisitor());
   } catch {
     throw new ApiError(
       `SelectIQ cannot reach its local API at ${apiBaseUrl}. Start it with scripts/dev.sh and try again.`,
