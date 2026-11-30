@@ -89,6 +89,7 @@ class CountingReasoner:
         self.max_sheets_per_request = 0
         self.max_photos_per_request = 0
         self.rate_limit_waits: list[float] = []
+        self.max_input_tokens = 0
 
     def interpret(self, request: ReasonerRequest) -> ReasonerResponse:
         notify = request.on_rate_limit_wait
@@ -104,7 +105,9 @@ class CountingReasoner:
         self.sheet_bytes += sum(len(sheet) for sheet in request.contact_sheets)
         self.max_sheets_per_request = max(self.max_sheets_per_request, len(request.contact_sheets))
         self.max_photos_per_request = max(self.max_photos_per_request, len(request.photos))
-        return self.inner.interpret(request)
+        response = self.inner.interpret(request)
+        self.max_input_tokens = max(self.max_input_tokens, response.input_tokens or 0)
+        return response
 
 
 @dataclass
@@ -120,6 +123,7 @@ class Result:
     sheet_mb: float
     status: str
     rate_limit_waits: int
+    max_input_tokens: int
     rate_limit_wait_seconds: float
     embed_seconds: float
     review_seconds: float
@@ -146,7 +150,10 @@ def synthetic_jpeg(index: int) -> bytes:
     return output.getvalue()
 
 
-def run(size: int, encoder, reasoner_factory, workdir: Path, retry_wait: float = 0) -> Result:
+def run(
+    size: int, encoder, reasoner_factory, workdir: Path, retry_wait: float = 0,
+    photos_per_request: int | None = None,
+) -> Result:
     root = workdir / f"gallery-{size}"
     database_url = f"sqlite:///{root / 'bench.sqlite3'}"
     root.mkdir(parents=True)
@@ -159,7 +166,8 @@ def run(size: int, encoder, reasoner_factory, workdir: Path, retry_wait: float =
     reasoner = CountingReasoner(reasoner_factory())
     settings = Settings(_env_file=None)
     interpreter = BriefInterpreter(
-        repository, cache, encoder, reasoner, settings.reasoner_max_requests_per_project
+        repository, cache, encoder, reasoner, settings.reasoner_max_requests_per_project,
+        photos_per_request=photos_per_request or settings.reasoner_photos_per_request,
     )
     target = min(20, size - 1)
 
@@ -208,6 +216,7 @@ def run(size: int, encoder, reasoner_factory, workdir: Path, retry_wait: float =
         status=interpretation.status
         + (f" ({interpretation.error_code})" if interpretation.error_code else ""),
         rate_limit_waits=len(reasoner.rate_limit_waits),
+        max_input_tokens=reasoner.max_input_tokens,
         rate_limit_wait_seconds=sum(reasoner.rate_limit_waits),
         embed_seconds=embedded - started,
         review_seconds=reviewed - embedded,
@@ -224,6 +233,10 @@ def main() -> None:
     parser.add_argument("--sizes", type=int, nargs="+", default=[30, 37, 100, 300])
     parser.add_argument("--real-clip", action="store_true")
     parser.add_argument("--real-groq", action="store_true")
+    parser.add_argument(
+        "--photos-per-request", type=int, default=None,
+        help="most photos per Groq request (default: SELECTIQ_REASONER_PHOTOS_PER_REQUEST)",
+    )
     parser.add_argument(
         "--retry-wait", type=float, default=0,
         help="seconds to wait before retrying failed batches once (useful with --real-groq)",
@@ -256,20 +269,23 @@ def main() -> None:
     rows = []
     with tempfile.TemporaryDirectory(prefix="selectiq-b01-") as workdir:
         for size in args.sizes:
-            rows.append(run(size, encoder, factory, Path(workdir), args.retry_wait))
+            rows.append(
+                run(size, encoder, factory, Path(workdir), args.retry_wait, args.photos_per_request)
+            )
 
     print(
         "\n| Photos | K | Similarity groups | Review batches | Groq requests | Contact sheets "
         "| Max sheets/request | Max photos/request | Sheet payload (MB) | Status "
-        "| Rate-limit waits (count / s) | Embed + relevance (s) | Rubric + review (s) | Total incl. proposal (s) "
+        "| Rate-limit waits (count / s) | Max input tokens/request | Embed + relevance (s) | Rubric + review (s) | Total incl. proposal (s) "
         "| Photos scored | Exactly K distinct | Peak Python heap (MB) |"
     )
-    print("|" + "---|" * 17)
+    print("|" + "---|" * 18)
     for r in rows:
         print(
             f"| {r.size} | {r.target} | {r.groups} | {r.batches} | {r.requests} | {r.sheets} "
             f"| {r.max_sheets} | {r.max_photos} | {r.sheet_mb:.1f} | {r.status} "
-            f"| {r.rate_limit_waits} / {r.rate_limit_wait_seconds:.0f} | {r.embed_seconds:.2f} | {r.review_seconds:.2f} | {r.total_seconds:.2f} "
+            f"| {r.rate_limit_waits} / {r.rate_limit_wait_seconds:.0f} | {r.max_input_tokens or '-'} "
+            f"| {r.embed_seconds:.2f} | {r.review_seconds:.2f} | {r.total_seconds:.2f} "
             f"| {r.processed}/{r.size} | {'yes' if r.exactly_k else 'NO'} | {r.peak_python_mb:.0f} |"
         )
     for r in rows:

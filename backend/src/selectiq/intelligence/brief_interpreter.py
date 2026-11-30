@@ -272,12 +272,17 @@ class BriefInterpreter:
         encoder: VisualEncoder,
         reasoner: BriefReasoner,
         max_provider_calls: int = 20,
+        photos_per_request: int = REQUEST_CAPACITY,
     ) -> None:
+        if not 1 <= photos_per_request <= REQUEST_CAPACITY:
+            raise ValueError(f"photos_per_request must be between 1 and {REQUEST_CAPACITY}.")
         self.repository = repository
         self.cache = cache
         self.encoder = encoder
         self.reasoner = reasoner
         self.max_provider_calls = max_provider_calls
+        # B-12: galleries larger than this are reviewed in batches of at most this many photos.
+        self.photos_per_request = photos_per_request
         self._progress: dict[str, tuple[int, int, int]] = {}
         self._progress_lock = Lock()
         # B-12: when each project's current rate-limit wait ends (time.monotonic()).
@@ -350,7 +355,7 @@ class BriefInterpreter:
             if (feature := self.repository.get_feature(photo.id)) is not None
         }
         target = project.target_count or len(analyzed)
-        if len(analyzed) > REQUEST_CAPACITY:
+        if len(analyzed) > self.photos_per_request:
             return self._run_batched(
                 project_id, brief, target, analyzed, relevance, record, used, fail
             )
@@ -421,7 +426,7 @@ class BriefInterpreter:
                     vector,
                 )
             )
-        return plan_review_batches(candidates, REQUEST_CAPACITY)
+        return plan_review_batches(candidates, self.photos_per_request)
 
     def rate_limit_wait(self, project_id: str) -> int | None:
         """Whole seconds left in the project's current wait for Groq's rate limit, if any."""
@@ -492,7 +497,7 @@ class BriefInterpreter:
         else:
             labeled = {
                 f"P{index:02d}": photos[photo_id]
-                for index, photo_id in enumerate(plan.representatives(REQUEST_CAPACITY), start=1)
+                for index, photo_id in enumerate(plan.representatives(self.photos_per_request), start=1)
             }
             try:
                 sheets = build_contact_sheets([(label, p.working_path) for label, p in labeled.items()])

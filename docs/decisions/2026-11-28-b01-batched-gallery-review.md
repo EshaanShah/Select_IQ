@@ -64,7 +64,7 @@ Galleries of 36 or fewer photos still use the single combined Alpha call: same r
 
 ## Request budget and gallery size
 
-- **Requests needed:** 1 for ≤ 36 photos; otherwise `1 + ceil(N / 36)`. That's 1 request at 30 photos, 3 at 37, 4 at 100, and 10 at 300.
+- **Requests needed:** 1 for ≤ 36 photos; otherwise `1 + ceil(N / 36)`. That's 1 request at 30 photos, 3 at 37, 4 at 100, and 10 at 300. *(Since B-12, the batch size is `SELECTIQ_REASONER_PHOTOS_PER_REQUEST`, default 30: `1 + ceil(N / 30)`, which is 5 requests at 100 photos and 11 at 300.)*
 - **Budget:** every request counts against `SELECTIQ_REASONER_MAX_REQUESTS_PER_PROJECT` (default 20), including each batch and each retried batch.
 - **Checked before any call:** if the full plan doesn't fit the remaining budget, the interpretation fails at once with `request_limit_reached` and a message naming the setting to raise.
 - **Gallery size:** `SELECTIQ_MAX_GALLERY_SIZE` still defaults to **30**, the Alpha kiosk size. It's a deliberate UI default, not the old sheet limit. It can be raised to **300** (`MAX_SUPPORTED_GALLERY_SIZE`, the largest size benchmarked), and larger values are rejected at startup. The browser uses the server's configured limit once a project exists. Set `VITE_SELECTIQ_MAX_GALLERY_SIZE` to the same value so a brand-new project's first selection is trimmed correctly.

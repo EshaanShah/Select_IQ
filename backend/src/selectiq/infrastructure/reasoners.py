@@ -341,6 +341,13 @@ class GroqBriefReasoner:
             else:
                 if response.is_success:
                     return response
+                if response.status_code == 413:
+                    raise ReasonerError(
+                        "request_too_large",
+                        f"{_error_message(response)} Lower "
+                        "SELECTIQ_REASONER_PHOTOS_PER_REQUEST so each request carries fewer "
+                        "photos, or use a Groq tier with a higher per-minute token limit.",
+                    )
                 if response.status_code not in RETRYABLE_STATUS:
                     raise ReasonerError("provider_error", _error_message(response))
                 if response.status_code == 429 and rate_limit_wait_budget > 0:
@@ -400,10 +407,19 @@ def rate_limit_delay(headers: httpx.Headers) -> float | None:
     return round(sum(float(number) * _DURATION_UNITS[unit] for number, unit in parts), 3)
 
 
+_ORGANIZATION = re.compile(r"\s*\bin organization `?org_[A-Za-z0-9]+`?|`?\borg_[A-Za-z0-9]+`?")
+_UPSELL = re.compile(r"\s*Need more tokens\?.*$", re.DOTALL)
+
+
 def _error_message(response: httpx.Response) -> str:
+    """Groq's explanation, without its account details (shown to photographers in the UI)."""
     try:
         detail = response.json().get("error", {}).get("message")
     except (ValueError, AttributeError):
+        detail = None
+    if isinstance(detail, str):
+        detail = _UPSELL.sub("", _ORGANIZATION.sub("", detail)).strip() or None
+    else:
         detail = None
     return f"Groq returned HTTP {response.status_code}" + (f": {detail}" if detail else ".")
 

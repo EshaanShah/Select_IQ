@@ -1,6 +1,6 @@
 # B-12: Wait out Groq's per-minute rate limit
 
-**Date:** 2026-11-30 · **Issue:** #41 · **Status:** implemented. Real Groq at 100 photos showed a separate request-size limit; see Findings.
+**Date:** 2026-11-30 · **Issue:** #41 · **Status:** implemented and validated with real Groq at 100 photos (free tier)
 
 ## Problem
 
@@ -48,19 +48,40 @@ On the free tier, Groq allows 7,000 input tokens per minute (ITPM), and a contac
 | Backend | 391 passed, 4 skipped (opt-in real models and absent private fixtures); 93% coverage; ruff clean |
 | Frontend | 94 passed; tsc and build clean |
 
+## Photos per request (follow-up, same issue)
+
+`SELECTIQ_REASONER_PHOTOS_PER_REQUEST` (P, 1–36, default **30**) caps how many photos one Groq request carries:
+- A gallery of P or fewer photos keeps the single combined call.
+- Larger galleries use a rubric over P representatives plus balanced batches of at most P photos.
+- Requests needed: `1 + ceil(N / P)`.
+
+**Why 30:**
+- It's the measured free-tier-safe size.
+- It keeps the 30-photo showcase gallery in one fast request.
+- A paid tier with a higher per-minute limit can use 36, with no code change.
+
+**Other changes in this follow-up:**
+- An HTTP 413 now fails as `request_too_large`, with a message naming the setting.
+- Provider messages shown to photographers no longer include Groq's organization ID or upgrade pitch.
+
+Tests are in `tests/integration/test_photos_per_request.py`. Red: 10 of 13 failed. The 3 that passed are configurations the old code already handled, kept as regression guards.
+
 ## Real-Groq validation
 
-`scripts/benchmark_batched_review.py --real-groq --sizes 100` ran with synthetic images, free tier `qwen/qwen3.8-27b`, on 2026-11-30:
+`scripts/benchmark_batched_review.py --real-groq --sizes N [--photos-per-request P]` ran with synthetic images, free tier `qwen/qwen3.8-27b`, on 2026-11-30:
 
-| Photos | Requests | Rate-limit waits | Result |
-|---|---|---|---|
-| 100 | 4 (1 rubric + 3 batches) | 1 wait, 58 s | `partial`: batch 0 succeeded after the wait; batches 1 and 2 failed with **HTTP 413** |
+| Photos | Photos per request | Requests | Largest request (input tokens) | Rate-limit waits | Result |
+|---|---|---|---|---|---|
+| 30 | 30 (single call) | 1 | 4,095 | none | `completed` |
+| 100 | 36 (before the follow-up) | 4 | not recorded | 1, 58 s | `partial`: batch 0 succeeded after the wait; batches 1 and 2 failed with **HTTP 413** |
+| 100 | **30** | 5 | 4,575 | 4, 217 s total | **`completed`**: all 100 photos scored, exactly K, about 3.9 minutes |
 
 ## Findings: a request size limit that waiting can't solve
 
-The HTTP 413 message was "Request too large … ITPM: Limit 7000, Requested 7067". A review request of about 34 photos on three full contact sheets needs about 7,050 input tokens. That's more than the free tier's whole per-minute allowance, so it can never succeed on that tier, whatever the wait. Batches in the 37-photo run held about 18 photos on two sheets, used about 4.5k tokens, and so fitted.
+The HTTP 413 message was "Request too large … ITPM: Limit 7000, Requested 7067". Groq estimated a review request of about 34 photos on three full contact sheets at about 7,050 input tokens. That's more than the free tier's whole per-minute allowance, so it is refused on that tier, whatever the wait. Batches in the 37-photo run held about 18 photos on two sheets and fitted.
 
 **Implications:**
 - **30 photos or fewer (the showcase setting):** one request. It has worked in every real run, but it sits close to the same ceiling, so it should be watched.
-- **More than 36 photos on the free tier:** requests need to be smaller, for example at most 24 photos (two sheets) per request, which means more requests. Alternatively, use smaller sheet images, or a paid tier with a higher ITPM limit. This is a follow-up decision, not part of this change.
-- **Groq's 413 message includes the organization ID** and is stored as the batch error, so the UI shows it. Consider stripping account details from provider messages before showing them.
+- **Resolved by the photos-per-request setting above:** at 30 photos per request, the 100-photo gallery completed on the free tier.
+- **Groq's estimate is not its billing.** It refused requests of about 34 photos as 7,067 tokens, then billed at most 4,575 at 30 photos. The safe size was therefore measured rather than calculated. Keep `SELECTIQ_REASONER_PHOTOS_PER_REQUEST` at 30 or lower on the free tier.
+- **Large galleries are slow on the free tier.** Each request after the first waits about 50–60 s, so 100 photos took about 4 minutes and 300 would take about 10. A paid tier removes most of that wait.

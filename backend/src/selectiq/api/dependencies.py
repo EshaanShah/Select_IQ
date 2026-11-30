@@ -91,6 +91,7 @@ def get_analysis_runner() -> GalleryAnalysisRunner:
         encoder,
         build_reasoner(settings),
         settings.reasoner_max_requests_per_project,
+        photos_per_request=settings.reasoner_photos_per_request,
     )
     return GalleryAnalysisRunner(get_repository(), extractor, interpreter)
 
