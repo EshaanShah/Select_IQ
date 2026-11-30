@@ -58,7 +58,8 @@ Our proposed remediation is to generate one global rubric from the creative brie
 | 21 | CSV export downloaded nothing | Fixed. Export fetches the CSV and saves it through a same-origin blob link, reports success, and shows the API error instead of navigating to an error page. | `ReviewGrid.test.tsx`, e2e |
 | 22 | "Start new cull" appeared to erase the previous project | Fixed. "Recent culls" lists earlier projects (`GET /projects`) to reopen or delete after confirmation (`DELETE /projects/{id}` removes records, working copies, thumbnails, and exports; originals are never touched). | `test_red_team_edge_cases.py`, `RedTeamFixes.test.tsx` |
 | 13 | Low-match brief warning | Deferred: needs calibration on real galleries. |  |
-| 1–8, 29–32 | Galleries above 36 photos | Deferred to the Beta multi-batch design below. |  |
+| 1–7, 26, 27 | Galleries above 36 photos | Implemented in B-01 (#27): one shared rubric, similarity-grouped batches of ≤ 36 photos, partial status with retry of only the failed batches, and a request budget checked before any call. Real Groq has been validated at 37 photos only; free-tier rate limits still make large galleries need retries. See `docs/decisions/2026-11-28-b01-batched-gallery-review.md`. | `test_batched_review_flow.py`, `test_review_batches.py`, `scripts/benchmark_batched_review.py` |
+| 8, 29–32 | Shortlisting, browser scale, resumable jobs, storage/worker architecture | Deferred. |  |
 
 ## Prioritized implementation outline
 

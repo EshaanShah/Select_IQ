@@ -293,6 +293,9 @@ h3 { color: var(--text); }
 .split-workspace .brief-card { margin-top: 18px; }
 .visual-rail { position: sticky; top: 88px; margin-top: 18px; padding: 24px; border: 1px solid var(--line); border-radius: 22px; background: linear-gradient(155deg, rgb(20 27 37 / 96%), rgb(12 17 24 / 98%)); box-shadow: var(--shadow); }
 
+.batch-progress { overflow: hidden; height: 6px; margin: 4px 0 12px; border-radius: 999px; background: rgb(255 255 255 / 8%); }
+.batch-progress > span { display: block; height: 100%; border-radius: inherit; background: var(--accent); transition: width 240ms ease; }
+.failed-batches { margin: 8px 0 0; padding-left: 18px; }
 .lightbox { position: fixed; z-index: 100; inset: 0; display: grid; place-items: center; padding: 32px; }
 .lightbox-backdrop { position: absolute; inset: 0; border: 0; background: rgb(2 4 8 / 90%); cursor: zoom-out; backdrop-filter: blur(16px); }
 .lightbox figure { position: relative; z-index: 1; width: min(1100px, 94vw); max-height: 90vh; margin: 0; }

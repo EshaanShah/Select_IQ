@@ -64,6 +64,7 @@ class ProjectSignalProvider:
             if (feature := self.repository.get_feature(photo.id)) is not None
         }
         guidance = self._guidance(project.id)
+        batches_total, batches_failed = self._review_batches(project)
         preference = self.preferences.scores(project.id)
         signals = [
             PhotoSignals(
@@ -86,6 +87,8 @@ class ProjectSignalProvider:
                 comparisons_used=preference.comparisons_used,
                 preference_method=preference.method,
                 excluded_photo_count=len(project.photos) - len(analyzed),
+                review_batches_total=batches_total,
+                review_batches_failed=batches_failed,
             ),
             preference_model_version=preference.model_version,
         )
@@ -98,6 +101,15 @@ class ProjectSignalProvider:
             for entry in self.interpreter.ranking(project_id).entries
             if entry.guided_score is not None
         }
+
+    def _review_batches(self, project: Project) -> tuple[int, int]:
+        """(total, failed) review batches behind the current guidance; (0, 0) for one call."""
+        latest = self.repository.latest_interpretation(project.id)
+        assert project.brief is not None
+        if latest is None or latest.prompt_hash != prompt_hash(project.brief.original_text):
+            return 0, 0
+        failed = sum(batch.status != "completed" for batch in latest.batches)
+        return len(latest.batches), failed
 
     def _guidance_status(self, project: Project) -> str:
         latest = self.repository.latest_interpretation(project.id)

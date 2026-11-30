@@ -46,6 +46,7 @@ from selectiq.domain.models import (
     Project,
     Proposal,
     ProposalItem,
+    ReviewBatch,
     SatisfactionFeedback,
     SignalProvenance,
 )
@@ -195,7 +196,7 @@ class BriefInterpretationRow(Base):
     __tablename__ = "brief_interpretations"
     __table_args__ = (
         CheckConstraint(
-            "status IN ('completed', 'failed')", name="ck_brief_interpretations_status"
+            "status IN ('completed', 'partial', 'failed')", name="ck_brief_interpretations_status"
         ),
         Index("ix_brief_interpretations_project_id", "project_id"),
     )
@@ -219,6 +220,8 @@ class BriefInterpretationRow(Base):
     duration_ms: Mapped[int | None] = mapped_column(Integer, nullable=True)
     input_tokens: Mapped[int | None] = mapped_column(Integer, nullable=True)
     output_tokens: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    provider_calls: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    review_batches: Mapped[list | None] = mapped_column(JSON, nullable=True)
     sequence: Mapped[int] = mapped_column(Integer, nullable=False)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), nullable=False
@@ -353,6 +356,42 @@ def create_session_factory(database_url: str) -> sessionmaker[Session]:
     connect_args = {"check_same_thread": False} if database_url.startswith("sqlite") else {}
     engine = create_engine(database_url, pool_pre_ping=True, connect_args=connect_args)
     return sessionmaker(engine, expire_on_commit=False)
+
+
+def _batch_to_json(batch: ReviewBatch) -> dict:
+    return {
+        "index": batch.index,
+        "photo_ids": list(batch.photo_ids),
+        "status": batch.status,
+        "notes": [
+            {"photo_id": note.photo_id, "effect": note.effect, "reason": note.reason}
+            for note in batch.notes
+        ],
+        "error_code": batch.error_code,
+        "error_message": batch.error_message and batch.error_message[:1024],
+        "raw_response": batch.raw_response,
+        "duration_ms": batch.duration_ms,
+        "input_tokens": batch.input_tokens,
+        "output_tokens": batch.output_tokens,
+    }
+
+
+def _batch_from_json(item: dict) -> ReviewBatch:
+    return ReviewBatch(
+        index=int(item["index"]),
+        photo_ids=tuple(item["photo_ids"]),
+        status=item["status"],
+        notes=tuple(
+            PhotoNote(note["photo_id"], note["effect"], note["reason"])
+            for note in item.get("notes") or ()
+        ),
+        error_code=item.get("error_code"),
+        error_message=item.get("error_message"),
+        raw_response=item.get("raw_response"),
+        duration_ms=item.get("duration_ms"),
+        input_tokens=item.get("input_tokens"),
+        output_tokens=item.get("output_tokens"),
+    )
 
 
 class SqlProjectRepository:
@@ -628,6 +667,8 @@ class SqlProjectRepository:
                     duration_ms=interpretation.duration_ms,
                     input_tokens=interpretation.input_tokens,
                     output_tokens=interpretation.output_tokens,
+                    provider_calls=interpretation.calls_made,
+                    review_batches=[_batch_to_json(batch) for batch in interpretation.batches],
                     sequence=int(sequence or 0) + 1,
                 )
             )
@@ -685,12 +726,10 @@ class SqlProjectRepository:
         if project_uuid is None:
             return 0
         with self.session_factory() as session:
+            # Every Groq request counts, including each review batch (B-01).
             count = session.scalar(
-                select(func.count())
-                .select_from(BriefInterpretationRow)
-                .where(
-                    BriefInterpretationRow.project_id == project_uuid,
-                    BriefInterpretationRow.provider_called.is_(True),
+                select(func.coalesce(func.sum(BriefInterpretationRow.provider_calls), 0)).where(
+                    BriefInterpretationRow.project_id == project_uuid
                 )
             )
             return int(count or 0)
@@ -773,6 +812,8 @@ class SqlProjectRepository:
             input_tokens=row.input_tokens,
             output_tokens=row.output_tokens,
             created_at=row.created_at,
+            provider_calls=row.provider_calls,
+            batches=tuple(_batch_from_json(item) for item in row.review_batches or ()),
         )
 
     @staticmethod

@@ -60,6 +60,7 @@ class ImportResponse(CamelModel):
     batchRejectedCount: int
     acceptedCount: int
     minGallerySize: int
+    maxGallerySize: int
 
 
 class ImportFailureResponse(RejectedPhotoResponse):
@@ -71,6 +72,7 @@ class ProjectStatus(CamelModel):
     acceptedCount: int
     remainingCapacity: int
     minGallerySize: int
+    maxGallerySize: int
     photos: list[ProjectPhoto]
     failures: list[ImportFailureResponse]
     prompt: str | None
@@ -113,6 +115,14 @@ class RankingEntryResponse(CamelModel):
     explanation: str | None
 
 
+class ReviewBatchResponse(CamelModel):
+    index: int
+    photoCount: int
+    status: str
+    errorCode: str | None = None
+    errorMessage: str | None = None
+
+
 class InterpretationResponse(CamelModel):
     projectId: str
     status: str
@@ -128,6 +138,10 @@ class InterpretationResponse(CamelModel):
     durationMs: int | None = None
     rankingBasis: str
     ranking: list[RankingEntryResponse]
+    reviewBatchesTotal: int = 0
+    reviewBatchesCompleted: int = 0
+    reviewBatchesFailed: int = 0
+    reviewBatches: list[ReviewBatchResponse] = []
 
 
 class InterpretationStarted(CamelModel):
@@ -231,6 +245,7 @@ def upload_photos(
         batchRejectedCount=len(rejected),
         acceptedCount=result.accepted_count,
         minGallerySize=service.min_gallery_size,
+        maxGallerySize=service.max_gallery_size,
     )
 
 
@@ -326,6 +341,7 @@ def get_status(
         acceptedCount=len(project.photos),
         remainingCapacity=max(service.max_gallery_size - len(project.photos), 0),
         minGallerySize=service.min_gallery_size,
+        maxGallerySize=service.max_gallery_size,
         photos=[
             ProjectPhoto(
                 photoId=photo.id,
@@ -430,6 +446,19 @@ def get_interpretation(
                 explanation=entry.explanation,
             )
             for entry in view.ranking.entries
+        ],
+        reviewBatchesTotal=view.review_batches_total,
+        reviewBatchesCompleted=view.review_batches_completed,
+        reviewBatchesFailed=view.review_batches_failed,
+        reviewBatches=[
+            ReviewBatchResponse(
+                index=batch.index,
+                photoCount=len(batch.photo_ids),
+                status=batch.status,
+                errorCode=batch.error_code,
+                errorMessage=batch.error_message,
+            )
+            for batch in (item.batches if item and view.status != "running" else ())
         ],
     )
 

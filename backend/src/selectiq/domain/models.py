@@ -50,13 +50,29 @@ class GuidedScore:
 
 
 @dataclass(frozen=True, slots=True)
+class ReviewBatch:
+    """One bounded Groq review of part of a large gallery (B-01)."""
+
+    index: int
+    photo_ids: tuple[str, ...]
+    status: str  # "completed" or "failed"
+    notes: tuple[PhotoNote, ...] = ()
+    error_code: str | None = None
+    error_message: str | None = None
+    raw_response: str | None = None
+    duration_ms: int | None = None
+    input_tokens: int | None = None
+    output_tokens: int | None = None
+
+
+@dataclass(frozen=True, slots=True)
 class BriefInterpretation:
     """One auditable generative-model interpretation attempt for a project's brief."""
 
     id: str
     project_id: str
     prompt_hash: str
-    status: str  # "completed" or "failed"
+    status: str  # "completed", "partial" (rubric set, a review batch failed), or "failed"
     provider: str
     model_name: str
     provider_called: bool
@@ -71,6 +87,16 @@ class BriefInterpretation:
     input_tokens: int | None = None
     output_tokens: int | None = None
     created_at: datetime | None = None
+    # Groq requests this attempt made; None means one if provider_called (pre-B-01 rows).
+    provider_calls: int | None = None
+    # Empty when the whole gallery fit one combined request.
+    batches: tuple[ReviewBatch, ...] = ()
+
+    @property
+    def calls_made(self) -> int:
+        if self.provider_calls is not None:
+            return self.provider_calls
+        return 1 if self.provider_called else 0
 
 
 SIGNAL_NAMES = ("prompt_relevance", "ai_guidance", "preference")
@@ -93,11 +119,13 @@ class SignalProvenance:
     embedding_model: str
     embeddings_genuine: bool
     guidance_model: str | None
-    guidance_status: str  # completed, failed, not_started
+    guidance_status: str  # completed, partial, failed, not_started
     guidance_genuine: bool
     comparisons_used: int
     preference_method: str
     excluded_photo_count: int = 0
+    review_batches_total: int = 0
+    review_batches_failed: int = 0
 
     @property
     def kind(self) -> str:
@@ -121,7 +149,13 @@ class SignalProvenance:
                 f"{self.guidance_model} guidance, and {choices}."
             )
         if kind == "partial_ai":
-            if self.guidance_status == "completed":
+            if self.guidance_status == "partial":
+                reviewed = self.review_batches_total - self.review_batches_failed
+                reason = (
+                    f"Groq set the rubric but reviewed only {reviewed} of "
+                    f"{self.review_batches_total} photo batches, so per-photo notes are withheld"
+                )
+            elif self.guidance_status == "completed":
                 reason = f"guidance came from the offline stand-in {self.guidance_model}"
             else:
                 reason = "AI interpretation unavailable — using basic relevance"

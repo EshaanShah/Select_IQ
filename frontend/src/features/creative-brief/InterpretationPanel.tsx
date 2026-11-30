@@ -64,6 +64,11 @@ export function InterpretationPanel({ projectId, target }: Props) {
   }
 
   const { status } = interpretation;
+  const batchesTotal = interpretation.reviewBatchesTotal ?? 0;
+  const batchesCompleted = interpretation.reviewBatchesCompleted ?? 0;
+  const batchesFailed = interpretation.reviewBatchesFailed ?? 0;
+  const failedBatches = (interpretation.reviewBatches ?? []).filter((batch) => batch.status === "failed");
+  const showsRubric = status === "completed" || status === "partial";
   const guided = interpretation.rankingBasis === "guided";
   const shown = interpretation.ranking.slice(0, target ?? 5);
   const listLabel = `Top ${shown.length} by ${guided ? "AI guidance" : "basic relevance"}`;
@@ -77,7 +82,27 @@ export function InterpretationPanel({ projectId, target }: Props) {
       <div>
         <p className="section-kicker">AI reading</p>
         <h2>AI brief interpretation</h2>
-        {status === "running" && <p>Interpreting your brief against the gallery…</p>}
+        {status === "running" && batchesTotal === 0 && (
+          <p>Interpreting your brief against the gallery…</p>
+        )}
+        {status === "running" && batchesTotal > 0 && (
+          <>
+            <p>
+              Groq is reviewing photo batch{" "}
+              {Math.min(batchesCompleted + batchesFailed + 1, batchesTotal)} of {batchesTotal}…
+            </p>
+            <div
+              className="batch-progress"
+              role="progressbar"
+              aria-label="AI review batches"
+              aria-valuemin={0}
+              aria-valuemax={batchesTotal}
+              aria-valuenow={batchesCompleted + batchesFailed}
+            >
+              <span style={{ width: `${((batchesCompleted + batchesFailed) / batchesTotal) * 100}%` }} />
+            </div>
+          </>
+        )}
         {status === "not_started" && (
           <p>The generative model has not interpreted this brief yet.</p>
         )}
@@ -85,6 +110,31 @@ export function InterpretationPanel({ projectId, target }: Props) {
           <>
             <p className="interpretation-summary">{interpretation.summary}</p>
             {modelLabel && <p className="interpretation-meta">Interpreted by {modelLabel}.</p>}
+            {batchesTotal > 0 && (
+              <p className="interpretation-meta">
+                Reviewed in {batchesTotal} batches against one shared rubric.
+              </p>
+            )}
+          </>
+        )}
+        {status === "partial" && (
+          <>
+            <p className="interpretation-summary">{interpretation.summary}</p>
+            <div className="degraded" role="alert">
+              <strong>
+                AI review incomplete: Groq reviewed {batchesCompleted} of {batchesTotal} photo
+                batches.
+              </strong>{" "}
+              Per-photo notes are withheld until every batch succeeds; the shared rubric still
+              guides the ranking of every photo.
+              <ul className="failed-batches">
+                {failedBatches.map((batch) => (
+                  <li key={batch.index}>
+                    Batch {batch.index + 1} ({batch.photoCount} photos): {batch.errorMessage}
+                  </li>
+                ))}
+              </ul>
+            </div>
           </>
         )}
         {status === "failed" && (
@@ -96,7 +146,7 @@ export function InterpretationPanel({ projectId, target }: Props) {
         {error && <p className="error" role="alert">{error}</p>}
       </div>
 
-      {status === "completed" && (
+      {showsRubric && (
         <div className="descriptor-groups">
           <DescriptorList title="Favor" items={interpretation.positiveDescriptors} tone="favor" />
           <DescriptorList title="Avoid" items={interpretation.negativeDescriptors} tone="avoid" />
@@ -134,6 +184,12 @@ export function InterpretationPanel({ projectId, target }: Props) {
             ))}
           </ol>
         </div>
+      )}
+
+      {status === "partial" && (
+        <button className="submit" type="button" onClick={interpret} disabled={busy}>
+          Retry {batchesFailed} failed {batchesFailed === 1 ? "batch" : "batches"}
+        </button>
       )}
 
       {(status === "failed" || status === "not_started") && (

@@ -3,6 +3,10 @@ from pathlib import Path
 from pydantic import AliasChoices, Field, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
+# The largest gallery the batched Groq review has been benchmarked for (B-01). The default
+# max_gallery_size stays at the Alpha kiosk size; raise it deliberately, up to this ceiling.
+MAX_SUPPORTED_GALLERY_SIZE = 300
+
 
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(
@@ -36,6 +40,11 @@ class Settings(BaseSettings):
 
     @model_validator(mode="after")
     def _gallery_limits_are_consistent(self) -> "Settings":
+        if self.max_gallery_size > MAX_SUPPORTED_GALLERY_SIZE:
+            raise ValueError(
+                f"SELECTIQ_MAX_GALLERY_SIZE cannot exceed {MAX_SUPPORTED_GALLERY_SIZE}, the largest "
+                "gallery benchmarked for batched Groq review."
+            )
         if self.min_gallery_size > self.max_gallery_size:
             raise ValueError(
                 "SELECTIQ_MIN_GALLERY_SIZE cannot exceed SELECTIQ_MAX_GALLERY_SIZE."

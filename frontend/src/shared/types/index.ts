@@ -42,6 +42,7 @@ export type ImportResult = {
   batchRejectedCount: number;
   acceptedCount: number;
   minGallerySize?: number;
+  maxGallerySize?: number;
 };
 
 export type ProjectStatus = {
@@ -49,6 +50,7 @@ export type ProjectStatus = {
   acceptedCount: number;
   remainingCapacity: number;
   minGallerySize?: number;
+  maxGallerySize?: number;
   photos?: AcceptedPhoto[];
   failures: ImportFailure[];
   prompt: string | null;
@@ -90,7 +92,16 @@ export type PromptTargetResult = {
   acceptedCount: number;
 };
 
-export type InterpretationStatus = "not_started" | "running" | "completed" | "failed";
+export type InterpretationStatus = "not_started" | "running" | "completed" | "partial" | "failed";
+
+/** One bounded Groq review of part of a large gallery (B-01). */
+export type ReviewBatch = {
+  index: number;
+  photoCount: number;
+  status: "completed" | "failed";
+  errorCode: string | null;
+  errorMessage: string | null;
+};
 
 export type PhotoNote = {
   photoId: PhotoId;
@@ -123,6 +134,11 @@ export type Interpretation = {
   durationMs?: number | null;
   rankingBasis: "guided" | "brief_relevance";
   ranking: RankingEntry[];
+  /** Zero when the gallery fit one combined request. */
+  reviewBatchesTotal?: number;
+  reviewBatchesCompleted?: number;
+  reviewBatchesFailed?: number;
+  reviewBatches?: ReviewBatch[];
 };
 
 export type InterpretationStarted = {
