@@ -121,8 +121,11 @@ limit, which is checked before any call.
 
 `SELECTIQ_MAX_GALLERY_SIZE` defaults to 30 (the kiosk size). It can be raised to 300, the
 benchmarked ceiling; set `VITE_SELECTIQ_MAX_GALLERY_SIZE` to match. On Groq's free tier, back-to-back
-batch requests usually hit the 7,000-tokens-per-minute limit, so large galleries often need a
-retry. Design, determinism, failure policy, benchmark results, and limits are in
+batch requests hit the 7,000-tokens-per-minute limit. SelectIQ waits as long as Groq asks, up to
+`SELECTIQ_REASONER_RATE_LIMIT_MAX_WAIT_SECONDS` (default 120) per request, and the panel shows the
+wait (B-12, [decision](docs/decisions/2026-11-30-b12-groq-rate-limit-pacing.md)). A full
+three-sheet batch can still exceed the free tier's whole per-minute allowance (HTTP 413), so
+galleries over 36 photos need smaller requests or a higher tier. Design, determinism, failure policy, benchmark results, and limits are in
 [the B-01 decision](docs/decisions/2026-11-28-b01-batched-gallery-review.md). To run the benchmark:
 
 ```bash

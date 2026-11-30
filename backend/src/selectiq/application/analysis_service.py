@@ -26,6 +26,8 @@ class InterpretationView:
     review_batches_total: int = 0
     review_batches_completed: int = 0
     review_batches_failed: int = 0
+    # B-12: seconds left while a running interpretation waits out Groq's rate limit.
+    rate_limit_wait_seconds: int | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -128,9 +130,11 @@ class AnalysisService:
         if latest is not None and latest.prompt_hash != current_hash:
             latest = None
         progress = None
+        wait = None
         if self.runner.is_active(project_id):
             status = "running"
             progress = interpreter.review_progress(project_id)
+            wait = interpreter.rate_limit_wait(project_id)
         elif latest is not None:
             status = latest.status
         else:
@@ -147,6 +151,7 @@ class AnalysisService:
             review_batches_total=total,
             review_batches_completed=completed,
             review_batches_failed=failed,
+            rate_limit_wait_seconds=wait,
         )
 
     def start_interpretation(self, project_id: str) -> str:

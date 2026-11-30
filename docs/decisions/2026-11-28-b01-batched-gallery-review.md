@@ -98,6 +98,7 @@ Process peak RSS was about 1.2 GB, almost all of it the OpenCLIP model. The Pyth
 
 ## Known limitations
 
+- **Update 2026-11-30 (B-12, #41):** rate-limit waits are now honored automatically, but a real 100-photo run showed that full three-sheet review batches (about 7,050 tokens) exceed the free tier's entire 7,000 ITPM limit (HTTP 413). See `2026-11-30-b12-groq-rate-limit-pacing.md`.
 - **Free-tier rate limits:** each request uses about 4.5k of the 7k input tokens allowed per minute, so batches sent back-to-back usually exceed the limit. Galleries over 36 photos will often end `partial` and need one or more retries, and 300 photos (10 requests) isn't realistic on the free tier without request pacing or a paid tier. Pacing batches to Groq's `retry-after` is the natural next step.
 - **Not validated with real Groq beyond 37 photos.** Model attention, label accuracy, and note quality at 100 and 300 photos remain unmeasured.
 - **The 0.95 near-duplicate threshold is a heuristic.** On homogeneous galleries CLIP can place many photos in one group. That only reduces how useful grouping is, never correctness, because large groups are split.

@@ -98,7 +98,10 @@ def get_analysis_runner() -> GalleryAnalysisRunner:
 def build_reasoner(settings: Settings) -> BriefReasoner:
     if settings.reasoner == "groq":
         return GroqBriefReasoner(
-            settings.groq_api_key, settings.groq_model, settings.reasoner_timeout_seconds
+            settings.groq_api_key,
+            settings.groq_model,
+            settings.reasoner_timeout_seconds,
+            rate_limit_max_wait_seconds=settings.reasoner_rate_limit_max_wait_seconds,
         )
     if settings.reasoner == "fake":
         return ScriptedBriefReasoner()

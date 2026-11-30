@@ -26,7 +26,7 @@ import sys
 import tempfile
 import time
 import tracemalloc
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from io import BytesIO
 from pathlib import Path
 
@@ -88,8 +88,17 @@ class CountingReasoner:
         self.sheet_bytes = 0
         self.max_sheets_per_request = 0
         self.max_photos_per_request = 0
+        self.rate_limit_waits: list[float] = []
 
     def interpret(self, request: ReasonerRequest) -> ReasonerResponse:
+        notify = request.on_rate_limit_wait
+
+        def waited(seconds: float) -> None:
+            self.rate_limit_waits.append(seconds)
+            if notify is not None:
+                notify(seconds)
+
+        request = replace(request, on_rate_limit_wait=waited)
         self.requests += 1
         self.sheets += len(request.contact_sheets)
         self.sheet_bytes += sum(len(sheet) for sheet in request.contact_sheets)
@@ -110,6 +119,8 @@ class Result:
     max_photos: int
     sheet_mb: float
     status: str
+    rate_limit_waits: int
+    rate_limit_wait_seconds: float
     embed_seconds: float
     review_seconds: float
     total_seconds: float
@@ -196,6 +207,8 @@ def run(size: int, encoder, reasoner_factory, workdir: Path, retry_wait: float =
         sheet_mb=reasoner.sheet_bytes / 1e6,
         status=interpretation.status
         + (f" ({interpretation.error_code})" if interpretation.error_code else ""),
+        rate_limit_waits=len(reasoner.rate_limit_waits),
+        rate_limit_wait_seconds=sum(reasoner.rate_limit_waits),
         embed_seconds=embedded - started,
         review_seconds=reviewed - embedded,
         total_seconds=finished - started,
@@ -229,7 +242,10 @@ def main() -> None:
         if not settings.groq_api_key:
             sys.exit("--real-groq needs GROQ_API_KEY.")
         factory = lambda: GroqBriefReasoner(
-            settings.groq_api_key, settings.groq_model, settings.reasoner_timeout_seconds
+            settings.groq_api_key,
+            settings.groq_model,
+            settings.reasoner_timeout_seconds,
+            rate_limit_max_wait_seconds=settings.reasoner_rate_limit_max_wait_seconds,
         )
     else:
         factory = MockGroq
@@ -245,15 +261,15 @@ def main() -> None:
     print(
         "\n| Photos | K | Similarity groups | Review batches | Groq requests | Contact sheets "
         "| Max sheets/request | Max photos/request | Sheet payload (MB) | Status "
-        "| Embed + relevance (s) | Rubric + review (s) | Total incl. proposal (s) "
+        "| Rate-limit waits (count / s) | Embed + relevance (s) | Rubric + review (s) | Total incl. proposal (s) "
         "| Photos scored | Exactly K distinct | Peak Python heap (MB) |"
     )
-    print("|" + "---|" * 16)
+    print("|" + "---|" * 17)
     for r in rows:
         print(
             f"| {r.size} | {r.target} | {r.groups} | {r.batches} | {r.requests} | {r.sheets} "
             f"| {r.max_sheets} | {r.max_photos} | {r.sheet_mb:.1f} | {r.status} "
-            f"| {r.embed_seconds:.2f} | {r.review_seconds:.2f} | {r.total_seconds:.2f} "
+            f"| {r.rate_limit_waits} / {r.rate_limit_wait_seconds:.0f} | {r.embed_seconds:.2f} | {r.review_seconds:.2f} | {r.total_seconds:.2f} "
             f"| {r.processed}/{r.size} | {'yes' if r.exactly_k else 'NO'} | {r.peak_python_mb:.0f} |"
         )
     for r in rows:

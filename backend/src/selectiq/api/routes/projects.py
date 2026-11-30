@@ -141,6 +141,7 @@ class InterpretationResponse(CamelModel):
     reviewBatchesTotal: int = 0
     reviewBatchesCompleted: int = 0
     reviewBatchesFailed: int = 0
+    rateLimitWaitSeconds: int | None = None
     reviewBatches: list[ReviewBatchResponse] = []
 
 
@@ -450,6 +451,7 @@ def get_interpretation(
         reviewBatchesTotal=view.review_batches_total,
         reviewBatchesCompleted=view.review_batches_completed,
         reviewBatchesFailed=view.review_batches_failed,
+        rateLimitWaitSeconds=view.rate_limit_wait_seconds,
         reviewBatches=[
             ReviewBatchResponse(
                 index=batch.index,

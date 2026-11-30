@@ -139,6 +139,8 @@ export type Interpretation = {
   reviewBatchesCompleted?: number;
   reviewBatchesFailed?: number;
   reviewBatches?: ReviewBatch[];
+  /** Seconds left while a running interpretation waits out Groq's rate limit (B-12). */
+  rateLimitWaitSeconds?: number | null;
 };
 
 export type InterpretationStarted = {

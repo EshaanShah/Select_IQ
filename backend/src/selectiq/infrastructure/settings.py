@@ -34,6 +34,9 @@ class Settings(BaseSettings):
     groq_model: str = "qwen/qwen3.8-27b"
     reasoner_timeout_seconds: float = Field(default=45, gt=0)
     reasoner_max_requests_per_project: int = Field(default=20, ge=1)
+    # B-12: how long one analysis request may wait out Groq's per-minute rate limit before its
+    # batch is marked failed (partial). The brief screener never waits this long.
+    reasoner_rate_limit_max_wait_seconds: float = Field(default=120, ge=0)
     # Ask the generative model to screen each new brief before it is saved.
     brief_screening: bool = True
     cors_origins: str = "http://localhost:5173,http://127.0.0.1:5173"

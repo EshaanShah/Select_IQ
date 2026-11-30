@@ -2,9 +2,10 @@
 
 import base64
 import json
+import re
 import time
 from collections.abc import Callable, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Protocol
 
 import httpx
@@ -12,6 +13,8 @@ import httpx
 GROQ_URL = "https://api.groq.com/openai/v1/chat/completions"
 MAX_IMAGES_PER_REQUEST = 3
 RETRYABLE_STATUS = {429, 500, 502, 503, 504}
+# B-12: first wait when a 429 carries no hint; doubles on each further 429 within one request.
+RATE_LIMIT_FALLBACK_SECONDS = 5.0
 
 INTERPRETATION_SCHEMA = {
     "type": "object",
@@ -131,6 +134,10 @@ class ReasonerRequest:
     batch_index: int | None = None
     batch_count: int | None = None
     gallery_size: int | None = None
+    # B-12: told the length of each rate-limit wait, so the UI can say why nothing moves.
+    on_rate_limit_wait: Callable[[float], None] | None = field(
+        default=None, compare=False, repr=False
+    )
 
     def __post_init__(self) -> None:
         if self.mode not in REQUEST_MODES:
@@ -223,6 +230,7 @@ class GroqBriefReasoner:
         max_retries: int = 2,
         transport: httpx.BaseTransport | None = None,
         sleep: Callable[[float], None] = time.sleep,
+        rate_limit_max_wait_seconds: float = 0,
     ) -> None:
         self.api_key = api_key
         self.model_name = model
@@ -230,6 +238,8 @@ class GroqBriefReasoner:
         self.max_retries = max_retries
         self.transport = transport
         self.sleep = sleep
+        # B-12: how long one analysis request may wait out Groq's per-minute rate limit.
+        self.rate_limit_max_wait_seconds = rate_limit_max_wait_seconds
 
     def interpret(self, request: ReasonerRequest) -> ReasonerResponse:
         if not self.api_key:
@@ -246,7 +256,14 @@ class GroqBriefReasoner:
             "rubric": (RUBRIC_PROMPT, "brief_rubric", RUBRIC_SCHEMA),
             "review": (REVIEW_PROMPT, "batch_review", REVIEW_SCHEMA),
         }[request.mode]
-        return self.complete(system_prompt, build_user_content(request), schema_name, schema)
+        return self.complete(
+            system_prompt,
+            build_user_content(request),
+            schema_name,
+            schema,
+            rate_limit_wait_budget=self.rate_limit_max_wait_seconds,
+            on_rate_limit_wait=request.on_rate_limit_wait,
+        )
 
     def complete(
         self,
@@ -255,8 +272,16 @@ class GroqBriefReasoner:
         schema_name: str,
         schema: dict,
         temperature: float = 0.2,
+        rate_limit_wait_budget: float = 0,
+        on_rate_limit_wait: Callable[[float], None] | None = None,
     ) -> ReasonerResponse:
-        """One strict-JSON chat completion with retries; shared by every Groq call."""
+        """One strict-JSON chat completion with retries; shared by every Groq call.
+
+        With a rate-limit wait budget (analysis calls), an HTTP 429 is waited out for as long
+        as Groq asks, without using up the transient retries, until the budget would be
+        exceeded. Without one (the brief screener, which answers a live request), a 429 gets
+        the same short retries as any busy response.
+        """
         if not self.api_key:
             raise ReasonerError("missing_api_key", "GROQ_API_KEY is not set.")
         body = {
@@ -273,7 +298,9 @@ class GroqBriefReasoner:
         }
         headers = {"Authorization": f"Bearer {self.api_key}"}
         with httpx.Client(timeout=self.timeout_seconds, transport=self.transport) as client:
-            response = self._post_with_retries(client, body, headers)
+            response = self._post_with_retries(
+                client, body, headers, rate_limit_wait_budget, on_rate_limit_wait
+            )
         try:
             payload = response.json()
             content = payload["choices"][0]["message"]["content"]
@@ -288,8 +315,18 @@ class GroqBriefReasoner:
             output_tokens=usage.get("completion_tokens"),
         )
 
-    def _post_with_retries(self, client: httpx.Client, body: dict, headers: dict) -> httpx.Response:
-        for attempt in range(self.max_retries + 1):
+    def _post_with_retries(
+        self,
+        client: httpx.Client,
+        body: dict,
+        headers: dict,
+        rate_limit_wait_budget: float = 0,
+        on_rate_limit_wait: Callable[[float], None] | None = None,
+    ) -> httpx.Response:
+        attempt = 0
+        rate_limited = 0
+        waited = 0.0
+        while True:
             last_attempt = attempt == self.max_retries
             try:
                 response = client.post(GROQ_URL, json=body, headers=headers)
@@ -306,13 +343,32 @@ class GroqBriefReasoner:
                     return response
                 if response.status_code not in RETRYABLE_STATUS:
                     raise ReasonerError("provider_error", _error_message(response))
+                if response.status_code == 429 and rate_limit_wait_budget > 0:
+                    delay = rate_limit_delay(response.headers)
+                    if delay is None:
+                        delay = RATE_LIMIT_FALLBACK_SECONDS * 2**rate_limited
+                    delay = max(delay, 1.0)  # so the budget always ends repeated 429s
+                    if waited + delay > rate_limit_wait_budget:
+                        raise ReasonerError(
+                            "rate_limited",
+                            f"{_error_message(response)} SelectIQ waited {waited:g} s; Groq "
+                            f"asked for {delay:g} s more, beyond the {rate_limit_wait_budget:g} s "
+                            "allowed per request (SELECTIQ_REASONER_RATE_LIMIT_MAX_WAIT_SECONDS).",
+                        )
+                    rate_limited += 1
+                    waited += delay
+                    if on_rate_limit_wait is not None:
+                        on_rate_limit_wait(delay)
+                    self.sleep(delay)
+                    continue  # a rate-limit wait is not a failed attempt
                 if last_attempt:
                     code = "rate_limited" if response.status_code == 429 else "provider_unavailable"
                     raise ReasonerError(code, _error_message(response))
                 self.sleep(_retry_delay(response, attempt))
+                attempt += 1
                 continue
             self.sleep(2**attempt)
-        raise AssertionError("unreachable")
+            attempt += 1
 
 
 def _retry_delay(response: httpx.Response, attempt: int) -> float:
@@ -320,6 +376,28 @@ def _retry_delay(response: httpx.Response, attempt: int) -> float:
         return min(float(response.headers.get("retry-after", "")), 10.0)
     except ValueError:
         return float(2**attempt)
+
+
+_DURATION_PART = re.compile(r"(\d+(?:\.\d+)?)(ms|h|m|s)")
+_DURATION_UNITS = {"ms": 0.001, "s": 1.0, "m": 60.0, "h": 3600.0}
+
+
+def rate_limit_delay(headers: httpx.Headers) -> float | None:
+    """Seconds Groq asks a rate-limited client to wait, or None when it gives no usable hint.
+
+    Uses `retry-after` (seconds), then Groq's `x-ratelimit-reset-tokens` ("7.66s", "1m2.5s").
+    """
+    try:
+        seconds = float(headers.get("retry-after", ""))
+        if seconds >= 0:
+            return seconds
+    except ValueError:
+        pass
+    reset = headers.get("x-ratelimit-reset-tokens", "").strip()
+    parts = _DURATION_PART.findall(reset)
+    if not parts or "".join(number + unit for number, unit in parts) != reset:
+        return None
+    return round(sum(float(number) * _DURATION_UNITS[unit] for number, unit in parts), 3)
 
 
 def _error_message(response: httpx.Response) -> str:
