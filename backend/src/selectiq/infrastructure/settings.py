@@ -37,6 +37,8 @@ class Settings(BaseSettings):
     # Ask the generative model to screen each new brief before it is saved.
     brief_screening: bool = True
     cors_origins: str = "http://localhost:5173,http://127.0.0.1:5173"
+    # B-13: mark the visitor cookie Secure. Turn on whenever the app is served over HTTPS.
+    visitor_cookie_secure: bool = False
 
     @model_validator(mode="after")
     def _gallery_limits_are_consistent(self) -> "Settings":

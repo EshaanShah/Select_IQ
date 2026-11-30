@@ -38,6 +38,24 @@ backend/.venv/bin/python -m alembic -c backend/alembic.ini upgrade head
 
 Use `scripts/dev.sh` after dependencies are installed. Use `scripts/test.sh` to run the available test layers.
 
+## Private culls on a shared server (B-13)
+
+There are no accounts. Each browser gets an anonymous `selectiq_visitor` cookie (HttpOnly,
+SameSite=Lax), and every project it creates belongs to it. "Recent culls" lists only that
+browser's projects. Another browser that tries any project route (photos, thumbnails, brief,
+analysis, comparisons, proposal, export, feedback, delete) gets the same 404 as for a project
+that doesn't exist. The server stores only a SHA-256 hash of the cookie.
+
+- Serve the frontend and API from the **same host name** (for example both `localhost`, or one
+  tunnel domain). `localhost` and `127.0.0.1` count as different sites, so the cookie wouldn't be
+  sent and each request would look like a new visitor.
+- List the frontend's exact origin in `SELECTIQ_CORS_ORIGINS`. Credentials are never allowed for `*`.
+- Set `SELECTIQ_VISITOR_COOKIE_SECURE=true` whenever the app is served over HTTPS.
+- Projects created before this change, or by scripts, have no owner. They stay reachable by ID
+  but appear in no visitor's list. Use a fresh database for a public deployment.
+
+Details are in [the B-13 decision](docs/decisions/2026-11-30-b13-visitor-isolation.md).
+
 ## AI feature analysis
 
 Gallery analysis uses OpenCLIP `ViT-B-32` with the `laion2b_s34b_b79k` checkpoint. The

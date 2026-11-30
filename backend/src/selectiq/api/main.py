@@ -5,6 +5,7 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from selectiq.api.dependencies import get_analysis_runner, get_settings
 from selectiq.api.routes import comparisons, feedback, projects, recommendations
+from selectiq.api.visitor import VisitorMiddleware
 
 
 def create_app() -> FastAPI:
@@ -17,10 +18,14 @@ def create_app() -> FastAPI:
             get_analysis_runner().shutdown()
 
     app = FastAPI(title="SelectIQ Alpha API", version="0.1.0", lifespan=lifespan)
+    # B-13: each browser acts as its own anonymous visitor (see selectiq.api.visitor).
+    app.add_middleware(VisitorMiddleware, secure=settings.visitor_cookie_secure)
+    # Added last, so CORS runs first. Credentials are allowed so the configured frontend
+    # origins can send the visitor cookie; the origin list is explicit, never "*".
     app.add_middleware(
         CORSMiddleware,
         allow_origins=settings.allowed_origins,
-        allow_credentials=False,
+        allow_credentials=True,
         allow_methods=["GET", "POST", "DELETE"],
         allow_headers=["Content-Type"],
         expose_headers=["Content-Disposition"],

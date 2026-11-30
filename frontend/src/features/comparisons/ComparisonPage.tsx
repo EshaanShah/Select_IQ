@@ -1,5 +1,7 @@
 import { useEffect, useState } from "react";
 
+import { withVisitor } from "../../shared/api/client";
+
 const apiBaseUrl = import.meta.env.VITE_SELECTIQ_API_URL ?? "http://localhost:8000";
 
 type ComparisonPhoto = {
@@ -129,7 +131,7 @@ async function loadNext(projectId: string): Promise<NextComparison> {
 }
 
 async function request<T = unknown>(path: string, init?: RequestInit): Promise<T> {
-  const response = await fetch(`${apiBaseUrl}${path}`, init);
+  const response = await fetch(`${apiBaseUrl}${path}`, withVisitor(init));
   const payload = (await response.json()) as T & { detail?: string };
   if (!response.ok) throw new Error(payload.detail ?? "The SelectIQ request failed.");
   return payload;

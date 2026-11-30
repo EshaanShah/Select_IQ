@@ -102,7 +102,7 @@ describe("batched AI review states (B-01)", () => {
     fireEvent.click(screen.getByRole("button", { name: "Retry 1 failed batch" }));
 
     expect(await screen.findByText(/Interpreted by/)).toBeInTheDocument();
-    expect(fetchMock.mock.calls[1][1]).toEqual({ method: "POST" });
+    expect(fetchMock.mock.calls[1][1]).toEqual({ method: "POST", credentials: "include" });
     expect(screen.getByText("Reviewed in 3 batches against one shared rubric.")).toBeInTheDocument();
   });
 
