@@ -13,7 +13,7 @@ b,strong{font-weight:750}
 h1{font-size:196pt;line-height:.92;margin:.4in 0 .46in -.08in;letter-spacing:-.05em}
 .tag{font-size:41pt;line-height:1.2;max-width:25in;letter-spacing:-.015em}
 .try{border:.045in solid var(--ink);border-radius:.4in;padding:.3in .3in .28in;text-align:center}
-.try svg{display:block;width:5.5in;height:5.5in;margin:.02in auto -.02in}
+.try svg{display:block;width:5.3in;height:5.3in;margin:0 auto -.05in}
 .try b{display:block;font-size:54pt;letter-spacing:-.03em;line-height:1.02}
 .try p{font-size:28pt;line-height:1.2}
 .try .url{font-size:21pt;margin-top:.12in;font-weight:650;letter-spacing:-.02em;white-space:nowrap}
@@ -70,11 +70,27 @@ th:first-child,td:first-child{text-align:left}
 .tools dl{font-size:25pt;line-height:1.24}.tools dt,.tools dd{display:inline}.tools dt{font-weight:750}.tools dd:after{content:'';display:block;height:.1in}
 .tools h4{font-size:26pt;font-weight:700;color:var(--violet);margin:0 0 .12in}
 .tools h4+dl+h4{margin-top:.24in}
-/* footer */
-.foot{border-top:.03in solid var(--ink);padding-top:.3in;display:flex;justify-content:space-between;align-items:baseline;font-size:27pt;gap:.6in}
-.foot .who{display:flex;gap:.75in}.foot .who b{display:block;font-size:32pt;line-height:1.15}.foot .repo{text-align:right}.foot .repo b{display:block;font-size:32pt;line-height:1.15}
 /* architecture */
 .arch svg{display:block;width:100%;height:auto}
 
 .moat h3{font-size:40pt}.moat p{font-size:29.5pt;line-height:1.27}.moat li{padding:.24in 0 .26in}
 .try .url{letter-spacing:-.03em}
+
+/* header: the application name is the sign */
+.name{font-weight:850;font-size:268pt;line-height:.8;letter-spacing:-.055em;margin:.1in 0 .62in -.14in}
+h1{font-size:122pt;line-height:.96;margin:0 0 .32in -.05in;letter-spacing:-.045em}
+.tag{font-size:39pt;line-height:1.2;max-width:26.4in}
+h4{font-size:26pt;font-weight:700;color:var(--violet);line-height:1.2}
+.team{display:flex;gap:.75in;align-items:baseline;margin-top:.36in;font-size:27pt;line-height:1.2}
+.team h4{font-size:27pt}.team b{display:block;font-size:33pt;line-height:1.15}
+.try strong{font-weight:750}
+.try .repo{margin-top:.2in;padding-top:.18in;border-top:.02in solid var(--rule);font-size:24pt;line-height:1.2}
+.try .repo strong{display:block;font-size:26pt;letter-spacing:-.025em;white-space:nowrap}
+.guide{grid-template-columns:repeat(5,1fr);column-gap:.55in}
+.step h3{font-size:37pt}.step p{font-size:28pt;line-height:1.22}
+.moat h3{font-size:36pt}.moat p{font-size:26.5pt;line-height:1.25}.moat li{padding:.18in 0 .2in}
+.total{gap:.6in;align-items:flex-start}.total div span{display:block;line-height:1.15;margin-top:.08in}
+.low3 h4{margin:0 0 .06in}.auth{font-size:25pt;line-height:1.25;margin-bottom:.06in}
+.tools h4{margin:.2in 0 .06in}.tools h2+h4{margin-top:0}
+.bench .desc{margin:0 0 .16in;font-size:25pt;line-height:1.24}
+.sheet{padding-top:.28in;padding-bottom:.24in}.edge.top{margin-bottom:.18in}.edge.bottom{margin-top:.18in}.ticks li{margin-top:.04in}

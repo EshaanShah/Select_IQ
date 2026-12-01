@@ -1,4 +1,4 @@
-// B-18: the five phone screenshots in the poster's user guide, taken from the running app.
+// B-18: the phone screenshots in the poster's user guide, taken from the running app.
 //
 //   node showcase/poster/shots.mjs --base <server with sample galleries> --capture <dir> --out <private dir>
 //
@@ -46,14 +46,13 @@ await frame(visitor, visitor.locator(".brief-card"), 84, "2-brief");
 // 4–5: the finished cull from the video.
 const project = readFileSync(join(args.capture, "project.txt"), "utf8").trim();
 const done = await open({ storageState: join(args.capture, "visitor.json") }, project);
-await done.goto(`${base}/analysis`);
-await done.getByText(/^Interpreted by /).waitFor();
-await frame(done, done.locator(".photo-notes"), 120, "4b-reasons");
 await done.goto(`${base}/review`);
 await done.locator(".review-grid").waitFor();
 await frame(done, done.locator(".provenance"), 84, "4-review");
-await done.locator(".export-row").waitFor();
 await frame(done, done.locator(".export-row"), 430, "5-export");
+await done.getByRole("button", { name: /03\s*Analysis/ }).tap();
+await done.getByText(/^Interpreted by /).waitFor();
+await frame(done, done.locator(".photo-notes"), 120, "4b-reasons");
 
 // 3: comparisons, from a second cull that has none yet. Needs a server running offline adapters.
 const compare = await open();
@@ -61,8 +60,8 @@ await compare.goto(args.offline ?? base);
 await compare.getByRole("button", { name: "Try a sample gallery" }).tap();
 await compare.getByRole("button", { name: new RegExp(gallery) }).tap();
 await compare.waitForURL(/direction/);
-await compare.getByRole("button", { name: "Analyze gallery" }).tap();
-await compare.getByRole("button", { name: "Start comparisons" }).tap({ timeout: 120_000 });
-await compare.getByText("Comparison 1 of 5").waitFor();
+await compare.getByRole("button", { name: "Start cull" }).tap();
+await compare.getByText("Choice 1 of 5").waitFor({ timeout: 120_000 });
+await compare.waitForTimeout(1500);
 await frame(compare, compare.locator(".comparison-grid"), 150, "3-compare");
 await browser.close();

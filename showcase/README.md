@@ -55,7 +55,7 @@ Use `compose.mjs --stills 4,20,60 --out $out/stills` to check frames before a fu
 Edit `poster/content.json` and run `build.mjs` again. Nothing else needs to change.
 
 - **Roles:** `team`.
-- **Benchmark (B-17):** add a row per system to `benchmark.systems` and describe the method in `benchmark.note`. The panel then switches from "Measured so far" to the comparison. `precision` is between 0 and 1.
+- **Benchmark (B-17):** add a row per system to `benchmark.systems` describe how it was run in `benchmark.description`, and give the limits in `benchmark.note` (both are required). The panel then switches from "Benchmark: speed and scale" to the comparison. `precision` is between 0 and 1.
 
   ```json
   "systems": [{ "name": "Full SelectIQ", "precision": 0.0, "duplicates": 0, "minutes": 0.0 }]
