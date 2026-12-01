@@ -7,6 +7,7 @@ from threading import Lock
 from typing import BinaryIO
 from uuid import uuid4
 
+from selectiq.domain.access import current_owner
 from selectiq.domain.errors import (
     ImportValidationError,
     PhotoNotFoundError,
@@ -119,6 +120,18 @@ class ProjectService:
         self.image_store.delete_project(project_id)
         with self._screening_lock:
             self._screening_counts.pop(project_id, None)
+
+    def delete_visitor_projects(self) -> list[str]:
+        """B-15: after a public event, delete every visitor's culls; operator galleries stay.
+
+        Only the system may do this, never a request acting for a visitor.
+        """
+        if current_owner() is not None:
+            raise PermissionError("Only the operator can delete every visitor's culls.")
+        deleted = self.repository.visitor_project_ids()
+        for project_id in deleted:
+            self.delete_project(project_id)
+        return deleted
 
     def _screen(self, project_id: str, prompt: str) -> None:
         """Ask the generative model whether the brief reads like a normal photo brief.

@@ -4,6 +4,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from selectiq.api.dependencies import get_analysis_runner, get_settings
+from selectiq.api.frontend import mount_frontend
 from selectiq.api.routes import comparisons, feedback, projects, recommendations
 from selectiq.api.visitor import VisitorMiddleware
 
@@ -28,7 +29,7 @@ def create_app() -> FastAPI:
         allow_credentials=True,
         allow_methods=["GET", "POST", "DELETE"],
         allow_headers=["Content-Type"],
-        expose_headers=["Content-Disposition"],
+        expose_headers=["Content-Disposition", "Retry-After"],
     )
     app.include_router(projects.router)
     app.include_router(comparisons.router)
@@ -39,6 +40,10 @@ def create_app() -> FastAPI:
     @app.get("/health", tags=["system"])
     def health() -> dict[str, str]:
         return {"status": "ok"}
+
+    # B-15: registered last, so every API route above takes precedence over the pages.
+    if settings.frontend_dist is not None:
+        mount_frontend(app, settings.frontend_dist)
 
     return app
 
