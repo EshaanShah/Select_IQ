@@ -8,9 +8,9 @@ from pydantic import BaseModel
 from selectiq.api.dependencies import get_settings
 from selectiq.api.routes.projects import (
     ProjectStatus,
-    get_status,
     limit_new_project,
     project_service,
+    project_status,
 )
 from selectiq.application.project_service import PhotoUpload, ProjectService
 from selectiq.infrastructure.sample_catalog import SampleGallery, load_samples
@@ -67,7 +67,7 @@ def create_sample_project(sample_id: str, samples: Samples, service: Service) ->
         if accepted_count != gallery.entry.photoCount:
             raise ValueError("Sample import did not reach its configured photo count.")
         service.save_sample_brief(project.id, gallery.entry.brief, gallery.entry.target)
-        return get_status(project.id, service)
+        return project_status(project.id, service)
     except Exception as error:
         logger.exception("Could not import sample gallery %s.", sample_id)
         service.delete_project(project.id)

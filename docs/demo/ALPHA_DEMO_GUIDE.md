@@ -65,7 +65,8 @@ To see that your choices matter, generate once before the A/B step and once afte
 
 ```bash
 scripts/test.sh                                   # backend pytest, frontend vitest, Playwright
-npx playwright test                               # end-to-end only, offline adapters
+npx playwright test                               # Alpha end-to-end only, offline adapters (the merge gate)
+npm run test:e2e:beta                             # Beta end-to-end: mocked Groq, 100 photos, phones
 SELECTIQ_E2E_REAL_AI=1 GROQ_API_KEY=… npx playwright test   # real OpenCLIP + Groq run
 ```
 
@@ -78,6 +79,41 @@ Playwright starts its own API on :8765, with a fresh temporary database, and its
 - **Gallery rules:** fewer than 10 photos blocks the brief, a target equal to the gallery size is rejected, and the photo preview closes with Escape.
 
 The real-AI scenario expects "AI-informed proposal" with ViT-B-32 and Groq.
+
+### Beta end-to-end suite (B-11)
+
+```bash
+npx playwright install chromium webkit            # once; WebKit is for the iPhone scenario
+npm run test:e2e:beta                             # everything (about a minute)
+SELECTIQ_E2E_BETA=1 npx playwright test -g "rate limit"                     # one scenario
+SELECTIQ_E2E_BETA=1 npx playwright test --project=mobile-webkit             # phones only (or mobile-chromium)
+```
+
+It runs the real Groq client against a **mocked Groq** (`tests/e2e/support/beta_api.py`), so it needs no key, network or model weights, and it never touches `.env` secrets or `var/`. Photos are generated: 120 small JPEGs. Tests carry the `@beta` tag.
+
+| Scenario | What it guards |
+|---|---|
+| 100 photos, target 20 | Rubric + 4 batches of at most 30 photos and 3 sheets, every photo reviewed once, exactly 20 rows in the CSV |
+| Failed batch | "Partially AI-informed", the failed batch is named, notes withheld, **Retry 1 failed batch** re-runs only that one, and the next proposal uses it |
+| Rate limit | The wait is shown, then the review finishes without a click |
+| Groq down | "AI interpretation unavailable — using basic relevance", the cull still works, **Retry AI reading** recovers |
+| Choices finished before the AI | The choices are kept, the page says the AI is still running, and **Try again** makes the proposal |
+| Slow local models | The page keeps following the analysis while the brief is still being encoded |
+| Gibberish brief | Stopped in the browser: no request to the server or Groq |
+| Prompt-injection brief | The screener's reason is shown, nothing is saved, no photo reaches Groq |
+| Over capacity | The first 100 are kept and the message says 5 were left out |
+| Failed export | The error is shown on the page, and the retry downloads exactly the remaining photos |
+| Start new cull | The earlier cull is listed, reopens with its brief, and can be deleted after confirming |
+| Pixel 7 and iPhone 13 | The full cull by touch, no sideways scrolling, buttons at least 44 px tall |
+
+| Suite | Select with | Test timeout | Needs |
+|---|---|---|---|
+| Alpha (default) | nothing | 60 s | Chromium |
+| Beta | `SELECTIQ_E2E_BETA=1` | 60 s | Chromium, WebKit |
+| Sample galleries | `SELECTIQ_E2E_SAMPLES=1` | 60 s | Chromium, WebKit |
+| Real AI | `SELECTIQ_E2E_REAL_AI=1` | 600 s | Chromium, `GROQ_API_KEY`, OpenCLIP weights, internet |
+
+Set one variable at a time. If every test stops at "Choose files", the page didn't load: run `npm --prefix frontend ci` to pick up new frontend packages.
 
 ## 6. Troubleshooting
 
