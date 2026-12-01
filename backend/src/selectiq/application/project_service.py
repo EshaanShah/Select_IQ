@@ -252,11 +252,25 @@ class ProjectService:
         return project, self.repository.import_failures(project_id)
 
     def thumbnail(self, project_id: str, photo_id: str) -> Path:
+        photo = self._require_photo(project_id, photo_id)
+        return self.image_store.create_thumbnail(project_id, photo.id, photo.working_path)
+
+    def display_image(self, project_id: str, photo_id: str) -> Path:
+        """B-25: the screen-sized copy shown in comparisons."""
+        photo = self._require_photo(project_id, photo_id)
+        return self.image_store.create_display(project_id, photo.id, photo.working_path)
+
+    def prepare_display_images(self, project_id: str) -> None:
+        """B-25: make every photo's comparison copy ahead of time (the analysis job calls this)."""
+        for photo in self.repository.list_photos(project_id):
+            self.image_store.create_display(project_id, photo.id, photo.working_path)
+
+    def _require_photo(self, project_id: str, photo_id: str) -> Photograph:
         project = self.repository.get(project_id)
         photo = next((p for p in project.photos if p.id == photo_id), None) if project else None
         if photo is None:
             raise PhotoNotFoundError(f"Photo {photo_id} was not found in project {project_id}.")
-        return self.image_store.create_thumbnail(project_id, photo.id, photo.working_path)
+        return photo
 
     def _require_project(self, project_id: str) -> Project:
         project = self.repository.get(project_id)

@@ -33,6 +33,8 @@ class ImageStore(Protocol):
 
     def create_thumbnail(self, project_id: str, photo_id: str, source: Path) -> Path: ...
 
+    def create_display(self, project_id: str, photo_id: str, source: Path) -> Path: ...
+
     def write_export(self, project_id: str, filename: str, content: str) -> Path: ...
 
     def delete_project(self, project_id: str) -> None: ...
@@ -41,6 +43,8 @@ class ImageStore(Protocol):
 class LocalImageStore:
     chunk_size = 1024 * 1024
     thumbnail_size = 512
+    # B-25: screen-sized copy for comparisons; sharp on phones and laptops, ~10x fewer bytes.
+    display_size = 1600
     # Pillow reports camera JPEGs with an MPF multi-picture container as MPO.
     # The primary frame is still JPEG-encoded and is safe for the existing image pipeline.
     jpeg_formats = frozenset({"JPEG", "MPO"})
@@ -144,20 +148,30 @@ class LocalImageStore:
                     parent.rmdir()
 
     def create_thumbnail(self, project_id: str, photo_id: str, source: Path) -> Path:
-        thumbnail = self.data_root / "projects" / project_id / "thumbnails" / f"{photo_id}.jpg"
-        if thumbnail.exists():
-            return thumbnail
-        thumbnail.parent.mkdir(parents=True, exist_ok=True)
-        partial = thumbnail.with_suffix(f".{uuid4()}.part")
+        return self._rendition(project_id, photo_id, source, "thumbnails", self.thumbnail_size, 85)
+
+    def create_display(self, project_id: str, photo_id: str, source: Path) -> Path:
+        return self._rendition(project_id, photo_id, source, "display", self.display_size, 82)
+
+    def _rendition(
+        self, project_id: str, photo_id: str, source: Path, folder: str, size: int, quality: int
+    ) -> Path:
+        """An upright, downscaled JPEG copy, made once and reused; never enlarged."""
+        target = self.data_root / "projects" / project_id / folder / f"{photo_id}.jpg"
+        if target.exists():
+            return target
+        target.parent.mkdir(parents=True, exist_ok=True)
+        partial = target.with_suffix(f".{uuid4()}.part")
         try:
             with Image.open(source) as image:
+                image.draft("RGB", (size, size))  # decode a large JPEG at reduced scale: faster
                 preview = ImageOps.exif_transpose(image).convert("RGB")
-                preview.thumbnail((self.thumbnail_size, self.thumbnail_size))
-                preview.save(partial, format="JPEG", quality=85)
-            partial.replace(thumbnail)
+                preview.thumbnail((size, size))
+                preview.save(partial, format="JPEG", quality=quality)
+            partial.replace(target)
         finally:
             partial.unlink(missing_ok=True)
-        return thumbnail
+        return target
 
     def write_export(self, project_id: str, filename: str, content: str) -> Path:
         directory = self.data_root / "exports" / project_id

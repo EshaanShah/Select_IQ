@@ -1,6 +1,7 @@
 """Single-worker, in-process gallery analysis runner."""
 
 import logging
+from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
 from threading import Lock
 
@@ -18,11 +19,16 @@ class GalleryAnalysisRunner:
         repository: ProjectRepository,
         extractor: FeatureExtractor,
         interpreter: BriefInterpreter | None = None,
+        prepare_photos: Callable[[str], None] | None = None,
     ):
         self.repository = repository
         self.extractor = extractor
         self.interpreter = interpreter
+        # B-25: make each gallery's screen-sized comparison copies on a separate thread while
+        # the visitor waits for Groq, so neither the analysis queue nor Groq is delayed.
+        self.prepare_photos = prepare_photos
         self._executor = ThreadPoolExecutor(max_workers=1, thread_name_prefix="selectiq-analysis")
+        self._preparer = ThreadPoolExecutor(max_workers=1, thread_name_prefix="selectiq-display")
         self._states: dict[str, str] = {}
         self._lock = Lock()
 
@@ -57,12 +63,15 @@ class GalleryAnalysisRunner:
 
     def shutdown(self) -> None:
         self._executor.shutdown(wait=True, cancel_futures=False)
+        self._preparer.shutdown(wait=True, cancel_futures=False)
 
     def _run(self, project_id: str, prompt: str) -> None:
         with self._lock:
             self._states[project_id] = "running"
         try:
             result = self.extractor.analyze(self.repository.list_photos(project_id))
+            if result.completed and self.prepare_photos is not None:
+                self._preparer.submit(self._prepare, project_id)
             if result.completed:
                 try:
                     scores = self.extractor.score_prompt(project_id, prompt)
@@ -85,6 +94,12 @@ class GalleryAnalysisRunner:
         finally:
             with self._lock:
                 self._states.pop(project_id, None)
+
+    def _prepare(self, project_id: str) -> None:
+        try:
+            self.prepare_photos(project_id)
+        except Exception:  # comparisons fall back to making each copy on request
+            logger.exception("Could not prepare display images for project %s", project_id)
 
     def _interpret(self, project_id: str) -> None:
         try:
