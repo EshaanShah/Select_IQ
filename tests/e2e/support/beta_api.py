@@ -27,11 +27,13 @@ from selectiq.infrastructure.reasoners import GroqBriefReasoner
 
 # ok: every call succeeds. down: analysis calls get HTTP 503. invalid_batch: the second review
 # batch names a photo that isn't on its sheets. rate_limit: the second review batch is told to
-# wait once.
-MODES = ("ok", "down", "invalid_batch", "rate_limit")
+# wait once. slow_encoder: Groq succeeds, but local image and text embeddings take seconds.
+MODES = ("ok", "down", "invalid_batch", "rate_limit", "slow_encoder")
 RATE_LIMIT_SECONDS = 4
 # Long enough for the page (which polls every second) to show batch progress.
 REVIEW_SECONDS = 1.2
+SLOW_IMAGES_SECONDS = 1
+SLOW_TEXT_SECONDS = 2.5
 
 
 class MockGroq:
@@ -118,7 +120,26 @@ class MockedGroqReasoner(GroqBriefReasoner):
 
 
 dependencies.GroqBriefReasoner = MockedGroqReasoner
-dependencies.OpenClipVisualEncoder = lambda *_: DeterministicVisualEncoder()
+
+
+class Encoder(DeterministicVisualEncoder):
+    """In slow_encoder mode, as slow as OpenCLIP: several seconds for images, then for text.
+
+    Embeddings are cached by content, so a slow test needs photos and a brief of its own.
+    """
+
+    def encode_images(self, image_paths):
+        if groq.mode == "slow_encoder":
+            time.sleep(SLOW_IMAGES_SECONDS)
+        return super().encode_images(image_paths)
+
+    def encode_text(self, text):
+        if groq.mode == "slow_encoder":
+            time.sleep(SLOW_TEXT_SECONDS)
+        return super().encode_text(text)
+
+
+dependencies.OpenClipVisualEncoder = lambda *_: Encoder()
 
 from selectiq.api.main import app
 

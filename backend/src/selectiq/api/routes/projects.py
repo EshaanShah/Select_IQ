@@ -339,7 +339,15 @@ def save_prompt_and_target(
 
 @router.get("/{project_id}/status", response_model=ProjectStatus)
 def get_status(
-    project_id: str, service: Annotated[ProjectService, Depends(project_service)]
+    project_id: str,
+    service: Annotated[ProjectService, Depends(project_service)],
+    analyses: Annotated[AnalysisService, Depends(analysis_service)],
+) -> ProjectStatus:
+    return project_status(project_id, service, analyses.active_stage(project_id))
+
+
+def project_status(
+    project_id: str, service: ProjectService, active_stage: str | None = None
 ) -> ProjectStatus:
     try:
         project, failures = service.status(project_id)
@@ -359,7 +367,11 @@ def get_status(
         and feature.brief_relevance is not None
         for photo in completed
     )
-    if processing:
+    if active_stage is not None:
+        # The photo rows alone can't tell "waiting" from "never started": while a gallery is
+        # queued, between embedding batches, and while the brief itself is being encoded.
+        analysis_status = active_stage
+    elif processing:
         analysis_status = "running"
     elif project.photos and len(completed) == len(project.photos) and prompt_current:
         analysis_status = "completed"

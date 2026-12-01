@@ -153,6 +153,20 @@ test.describe("Beta workflow @beta", () => {
     await expect(interpretation(page).getByRole("alert")).toHaveCount(0);
   });
 
+  test("the page keeps following the analysis while the brief is still being encoded", async ({
+    page,
+    request,
+  }) => {
+    await setGroq(request, "slow_encoder");
+    await importPhotos(page, 15, 105); // photos no other test has put in the embedding cache
+    await fillBrief(page, "Wide stadium frames at night.", 4);
+    await expect(page.getByText("Brief and target saved.")).toBeVisible();
+    await analyze(page);
+    await expect(page.getByText("15 of 15 photographs analyzed…")).toBeVisible();
+    await expect(page.getByRole("button", { name: "Analyze gallery" })).toHaveCount(0);
+    await expect(page.getByText(/^Interpreted by /)).toBeVisible({ timeout: reviewTimeout });
+  });
+
   test("a gibberish brief is stopped before the server or Groq sees it", async ({
     page,
     request,

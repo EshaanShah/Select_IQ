@@ -1,5 +1,6 @@
 import time
 from io import BytesIO
+from threading import Event
 
 from conftest import make_jpeg
 from fastapi.testclient import TestClient
@@ -88,3 +89,89 @@ def test_analysis_requires_a_known_nonempty_project(
     assert missing_brief.status_code == 409
     assert "brief" in missing_brief.json()["detail"].lower()
     runner.shutdown()
+
+
+class HeldEncoder(DeterministicVisualEncoder):
+    """Stops where real OpenCLIP is slow: before any image, or before the brief's text."""
+
+    def __init__(self, hold: str) -> None:
+        super().__init__()
+        self.hold = hold
+        self.reached = Event()
+        self.release = Event()
+
+    def _wait(self, point: str) -> None:
+        if point == self.hold:
+            self.reached.set()
+            assert self.release.wait(timeout=10)
+
+    def encode_images(self, image_paths):
+        self._wait("images")
+        return super().encode_images(image_paths)
+
+    def encode_text(self, text):
+        self._wait("text")
+        return super().encode_text(text)
+
+
+def analyzing_client(project_service: ProjectService, encoder: HeldEncoder, tmp_path):
+    extractor = FeatureExtractor(
+        project_service.repository, NumpyEmbeddingCache(tmp_path / "cache"), encoder
+    )
+    runner = GalleryAnalysisRunner(project_service.repository, extractor)
+    service = AnalysisService(project_service.repository, runner)
+    app = create_app()
+    app.dependency_overrides[project_service_dependency] = lambda: project_service
+    app.dependency_overrides[analysis_service_dependency] = lambda: service
+    return TestClient(app), runner
+
+
+def start_cull(client: TestClient) -> str:
+    project_id = client.post("/projects").json()["projectId"]
+    client.post(
+        f"/projects/{project_id}/photos",
+        files=[
+            ("files", (f"{color}.jpg", BytesIO(make_jpeg(color=f"#{color}")), "image/jpeg"))
+            for color in ("204060", "604020")
+        ],
+    )
+    client.post(
+        f"/projects/{project_id}/brief", json={"prompt": "Prioritize candid moments.", "target": 1}
+    )
+    assert client.post(f"/projects/{project_id}/analyze").status_code == 202
+    return project_id
+
+
+def test_status_stays_running_while_the_brief_is_still_being_encoded(
+    project_service: ProjectService, tmp_path
+) -> None:
+    """Every photo is done but none is scored yet: "idle" here made the page stop polling."""
+    encoder = HeldEncoder("text")
+    client, runner = analyzing_client(project_service, encoder, tmp_path)
+    project_id = start_cull(client)
+    assert encoder.reached.wait(timeout=10)
+    try:
+        status = client.get(f"/projects/{project_id}/status").json()
+        assert status["analysisCompleted"] == 2
+        assert status["analysisStatus"] == "running"
+    finally:
+        encoder.release.set()
+        runner.shutdown()
+    assert client.get(f"/projects/{project_id}/status").json()["analysisStatus"] == "completed"
+
+
+def test_status_reports_a_gallery_queued_behind_another_visitor(
+    project_service: ProjectService, tmp_path
+) -> None:
+    encoder = HeldEncoder("images")
+    client, runner = analyzing_client(project_service, encoder, tmp_path)
+    start_cull(client)
+    assert encoder.reached.wait(timeout=10)
+    try:
+        waiting = start_cull(client)
+        status = client.get(f"/projects/{waiting}/status").json()
+        assert status["analysisStatus"] == "queued"
+    finally:
+        encoder.release.set()
+        runner.shutdown()
+    assert client.get(f"/projects/{waiting}/status").json()["analysisStatus"] == "completed"

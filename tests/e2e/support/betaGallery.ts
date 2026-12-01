@@ -5,13 +5,13 @@ import { join } from "node:path";
 import { expect, type APIRequestContext, type Page } from "@playwright/test";
 
 export const betaGalleryRoot = join(tmpdir(), "selectiq-e2e-beta-gallery");
-/** More than the suite's 100-photo limit, so trimming can be tested. */
-export const betaGallerySize = 105;
+/** More than the suite's 100-photo limit, so trimming and uncached photos can be tested. */
+export const betaGallerySize = 120;
 export const betaBrief = "Peak action and candid celebration; skip empty frames.";
 
 const groqControl = "http://localhost:8765/__e2e__/groq";
 
-export type GroqMode = "ok" | "down" | "invalid_batch" | "rate_limit";
+export type GroqMode = "ok" | "down" | "invalid_batch" | "rate_limit" | "slow_encoder";
 export type GroqCall = {
   kind: "brief_screening" | "brief_rubric" | "batch_review" | "brief_interpretation";
   photos: number;
@@ -19,11 +19,11 @@ export type GroqCall = {
   batch: number | null;
 };
 
-export function betaPhotos(count: number): string[] {
+export function betaPhotos(count: number, skip = 0): string[] {
   return readdirSync(betaGalleryRoot)
     .filter((name) => name.endsWith(".jpg"))
     .sort()
-    .slice(0, count)
+    .slice(skip, skip + count)
     .map((name) => join(betaGalleryRoot, name));
 }
 
@@ -42,9 +42,9 @@ export async function photoCalls(request: APIRequestContext): Promise<GroqCall[]
   return (await groqCalls(request)).filter((call) => call.kind !== "brief_screening");
 }
 
-export async function importPhotos(page: Page, count: number) {
+export async function importPhotos(page: Page, count: number, skip = 0) {
   await page.goto("/");
-  await page.getByLabel("Choose files").setInputFiles(betaPhotos(count));
+  await page.getByLabel("Choose files").setInputFiles(betaPhotos(count, skip));
   await page.getByRole("button", { name: "Import selected photographs" }).click();
   await expect(page.getByLabel(`${count} photos accepted`)).toBeVisible({ timeout: 30_000 });
 }

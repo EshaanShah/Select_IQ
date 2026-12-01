@@ -89,7 +89,7 @@ SELECTIQ_E2E_BETA=1 npx playwright test -g "rate limit"                     # on
 SELECTIQ_E2E_BETA=1 npx playwright test --project=mobile-webkit             # phones only (or mobile-chromium)
 ```
 
-It runs the real Groq client against a **mocked Groq** (`tests/e2e/support/beta_api.py`), so it needs no key, network or model weights, and it never touches `.env` secrets or `var/`. Photos are generated: 105 small JPEGs. Tests carry the `@beta` tag.
+It runs the real Groq client against a **mocked Groq** (`tests/e2e/support/beta_api.py`), so it needs no key, network or model weights, and it never touches `.env` secrets or `var/`. Photos are generated: 120 small JPEGs. Tests carry the `@beta` tag.
 
 | Scenario | What it guards |
 |---|---|
@@ -97,6 +97,7 @@ It runs the real Groq client against a **mocked Groq** (`tests/e2e/support/beta_
 | Failed batch | "Partially AI-informed", the failed batch is named, notes withheld, **Retry 1 failed batch** re-runs only that one |
 | Rate limit | The wait is shown, then the review finishes without a click |
 | Groq down | "AI interpretation unavailable — using basic relevance", the cull still works, **Retry AI interpretation** recovers |
+| Slow local models | The page keeps following the analysis while the brief is still being encoded |
 | Gibberish brief | Stopped in the browser: no request to the server or Groq |
 | Prompt-injection brief | The screener's reason is shown, nothing is saved, no photo reaches Groq |
 | Over capacity | The first 100 are kept and the message says 5 were left out |

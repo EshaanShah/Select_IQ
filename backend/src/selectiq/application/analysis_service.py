@@ -75,6 +75,11 @@ class AnalysisService:
         """True while gallery analysis or brief interpretation runs for the project."""
         return self.runner.is_active(project_id)
 
+    def active_stage(self, project_id: str) -> str | None:
+        """"queued" or "running" until every photo is embedded and scored; None otherwise."""
+        stage = self.runner.status(project_id)
+        return stage if stage in {"queued", "running"} else None
+
     def status(self, project_id: str) -> AnalysisStatus:
         project = self.repository.get(project_id)
         if project is None:
