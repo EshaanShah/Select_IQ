@@ -99,6 +99,58 @@ scripts/clear_showcase.sh --yes           # ...and delete them (stop the server 
 
 Details are in [the B-15 decision](docs/decisions/2026-11-30-b15-public-showcase-deployment.md).
 
+### Public sample galleries (B-16)
+
+Set `SELECTIQ_SAMPLE_GALLERY_ROOT` to a private directory outside version control and outside
+the frontend build. After confirming that the photos are approved for public viewing and Groq
+contact sheets, put the chosen JPEGs in one subdirectory per gallery. For example, use the
+ignored local directory `var/sample-galleries`. Each sample folder must contain exactly its
+configured number of non-hidden JPEGs directly inside it.
+
+`manifest.json` is an array of entries like this:
+
+```json
+[
+  {
+    "id": "lethal-shooter",
+    "name": "Lethal Shooter",
+    "folder": "lethal-shooter",
+    "photoCount": 40,
+    "brief": "Keep decisive basketball action, clear faces, and bench reactions.",
+    "target": 8
+  }
+]
+```
+
+The beta uses `lethal-shooter` (40, target 8), `kams-game` (40, target 8), and `uva-vs-mb`
+(200, target 30). The showcase script defaults to a 200-photo cap and gives the production
+frontend the same value. The local default remains 30. To preview locally without provider calls,
+run from the repository root:
+
+```bash
+SELECTIQ_SAMPLE_GALLERY_ROOT="$PWD/var/sample-galleries" SELECTIQ_MAX_GALLERY_SIZE=200 \
+  VITE_SELECTIQ_MAX_GALLERY_SIZE=200 SELECTIQ_MODEL_ADAPTER=fake SELECTIQ_REASONER=fake \
+  scripts/dev.sh
+```
+
+For the public beta, set the same catalog root and start `scripts/serve_public.sh`. Each tap on a
+sample creates a visitor-owned copy and opens its saved brief. Visitor cleanup removes those copies
+and keeps the catalog. With the default 30-photo Groq batch size, the 40-photo samples each need
+3 review requests and the 200-photo sample needs 8 before retries.
+
+Before opening the public picker, use a phone to open and export a cull from each sample. Then
+rehearse one 200-photo cull alongside four 40-photo culls and check that all five reach export within
+a 25-minute round on the intended provider tier:
+
+```bash
+backend/.venv/bin/python scripts/showcase_load_test.py --base-url https://<staging-host> \
+  --timeout 1500 --samples uva-vs-mb lethal-shooter kams-game lethal-shooter kams-game
+```
+
+Record the phone's tap-to-brief time and the load test's import, analysis, provider wait, and export
+results. Keep the catalog off the public deployment until rehearsal passes. For offline mobile
+browser verification with synthetic photos, run `SELECTIQ_E2E_SAMPLES=1 npm run test:e2e`.
+
 ## AI feature analysis
 
 Gallery analysis uses OpenCLIP `ViT-B-32` with the `laion2b_s34b_b79k` checkpoint. The

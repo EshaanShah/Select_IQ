@@ -15,6 +15,7 @@ class Settings(BaseSettings):
 
     data_root: Path = Path("var")
     fixture_root: Path = Path("private-fixtures")
+    sample_gallery_root: Path | None = None
     database_url: str = "sqlite:///var/selectiq.sqlite3"
     max_gallery_size: int = Field(default=30, ge=1)
     min_gallery_size: int = Field(default=10, ge=2)

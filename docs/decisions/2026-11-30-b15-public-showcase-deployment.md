@@ -34,7 +34,7 @@ The public build sets an empty `VITE_SELECTIQ_API_URL`, so the page calls its ow
 
 | Setting | Showcase | Default | Counts |
 |---|---|---|---|
-| `SELECTIQ_VISITOR_PROJECTS_PER_HOUR` | 5 | 0 (off) | `POST /projects` |
+| `SELECTIQ_VISITOR_PROJECTS_PER_HOUR` | 5 | 0 (off) | Manual and sample project creation |
 | `SELECTIQ_VISITOR_AI_REQUESTS_PER_HOUR` | 20 | 0 (off) | saving a brief (screening), analysis, retrying the interpretation |
 
 - A visitor over a limit gets HTTP 429 with `Retry-After` and a plain message. CORS exposes `Retry-After`.
@@ -42,6 +42,11 @@ The public build sets an empty `VITE_SELECTIQ_API_URL`, so the page calls its ow
 - Clearing cookies starts a new allowance. That's acceptable at a supervised event: the limit stops runaway clients and retry loops, not a determined attacker.
 
 **Uploads in batches of at most 40 MB.** Thirty phone photos can exceed a tunnel's request limit (Cloudflare's is 100 MB). Small galleries still go in one request.
+
+**B-16 sample galleries.** The showcase defaults to a 200-photo cap for the 40-, 40-, and
+200-photo samples. Sample photos are copied directly from the server catalog. Follow the
+[sample-gallery runbook](../../README.md#public-sample-galleries-b-16) to configure the catalog and
+verify large-gallery pacing before exposing it.
 
 **Honest privacy copy.**
 - The import screen says photos are stored on the server until the cull is deleted, and that low-resolution, labeled contact sheets (never originals) are sent to Groq.

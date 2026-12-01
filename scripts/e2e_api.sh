@@ -19,6 +19,10 @@ trap 'rm -rf "$data_root"' EXIT
 export SELECTIQ_DATA_ROOT="$data_root"
 export SELECTIQ_DATABASE_URL="sqlite:///$data_root/selectiq.sqlite3"
 export SELECTIQ_CORS_ORIGINS="http://localhost:$web_port,http://127.0.0.1:$web_port"
+if [[ "${SELECTIQ_E2E_SAMPLES:-0}" == "1" ]]; then
+  export SELECTIQ_SAMPLE_GALLERY_ROOT="$data_root/samples" SELECTIQ_MAX_GALLERY_SIZE=200
+  "$python" tests/e2e/support/make_sample_catalog.py "$SELECTIQ_SAMPLE_GALLERY_ROOT"
+fi
 if [[ "${SELECTIQ_E2E_REAL_AI:-0}" == "1" ]]; then
   export SELECTIQ_MODEL_ADAPTER=openclip SELECTIQ_REASONER=groq
 else

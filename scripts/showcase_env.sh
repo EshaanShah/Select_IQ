@@ -6,7 +6,7 @@
 export SELECTIQ_DATA_ROOT="${SELECTIQ_DATA_ROOT:-$repo_root/var/showcase}"
 export SELECTIQ_DATABASE_URL="${SELECTIQ_DATABASE_URL:-sqlite:///$repo_root/var/showcase/selectiq.sqlite3}"
 export SELECTIQ_VISITOR_COOKIE_SECURE="${SELECTIQ_VISITOR_COOKIE_SECURE:-true}"  # served over HTTPS
-export SELECTIQ_MAX_GALLERY_SIZE="${SELECTIQ_MAX_GALLERY_SIZE:-30}"  # one Groq request per cull
+export SELECTIQ_MAX_GALLERY_SIZE="${SELECTIQ_MAX_GALLERY_SIZE:-200}"  # B-16 public samples
 export SELECTIQ_VISITOR_PROJECTS_PER_HOUR="${SELECTIQ_VISITOR_PROJECTS_PER_HOUR:-5}"
 export SELECTIQ_VISITOR_AI_REQUESTS_PER_HOUR="${SELECTIQ_VISITOR_AI_REQUESTS_PER_HOUR:-20}"
 # Load the cached OpenCLIP weights without asking Hugging Face first, so weak venue Wi-Fi can't

@@ -3,10 +3,12 @@ import { ChangeEvent, useCallback, useEffect, useRef, useState } from "react";
 import {
   ApiError,
   createProject,
+  createSampleProject,
   getComparisonProgress,
   deleteProject,
   getProjectStatus,
   listProjects,
+  listSampleGalleries,
   savePromptAndTarget,
   servedBySharedServer,
   startAnalysis,
@@ -32,6 +34,7 @@ import type {
   ProjectStatus,
   ProjectSummary,
   Proposal,
+  SampleGallery,
 } from "../shared/types";
 import "./app.css";
 
@@ -54,6 +57,12 @@ export function App() {
   const [galleryCapacity, setGalleryCapacity] = useState(defaultGalleryCapacity);
   const [recentProjects, setRecentProjects] = useState<ProjectSummary[] | null>(null);
   const [recentError, setRecentError] = useState<string | null>(null);
+  const [samples, setSamples] = useState<SampleGallery[] | null>(null);
+  const [samplesOpen, setSamplesOpen] = useState(false);
+  const [samplesLoading, setSamplesLoading] = useState(false);
+  const [sampleError, setSampleError] = useState<string | null>(null);
+  const [importingSample, setImportingSample] = useState<string | null>(null);
+  const sampleImportInProgress = useRef(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [prompt, setPrompt] = useState("");
@@ -258,6 +267,48 @@ export function App() {
     }
   }
 
+  async function toggleSamplePicker() {
+    if (samplesOpen) {
+      setSamplesOpen(false);
+      return;
+    }
+    setSamplesOpen(true);
+    setSampleError(null);
+    if (samples !== null) return;
+    setSamplesLoading(true);
+    try {
+      setSamples(await listSampleGalleries());
+    } catch (reason) {
+      setSampleError(reason instanceof Error ? reason.message : "Samples could not be loaded.");
+    } finally {
+      setSamplesLoading(false);
+    }
+  }
+
+  async function importSample(sample: SampleGallery) {
+    if (busy || sampleImportInProgress.current) return;
+    sampleImportInProgress.current = true;
+    setImportingSample(sample.id);
+    setSampleError(null);
+    setBusy(true);
+    try {
+      const status = await createSampleProject(sample.id);
+      resetWorkspace();
+      projectToRestore.current = null;
+      window.localStorage.setItem(projectStorageKey, status.projectId);
+      setProjectId(status.projectId);
+      setSamplesOpen(false);
+      applyStatus(status);
+      goTo("/direction");
+    } catch (reason) {
+      setSampleError(reason instanceof Error ? reason.message : "The sample could not be imported.");
+    } finally {
+      sampleImportInProgress.current = false;
+      setImportingSample(null);
+      setBusy(false);
+    }
+  }
+
   async function submitPromptAndTarget() {
     setBriefError(null);
     setBriefSaved(false);
@@ -358,6 +409,7 @@ export function App() {
   }
 
   function reopenProject(id: string) {
+    if (sampleImportInProgress.current) return;
     resetWorkspace();
     window.localStorage.setItem(projectStorageKey, id);
     projectToRestore.current = id;
@@ -365,6 +417,7 @@ export function App() {
   }
 
   async function removeProject(item: ProjectSummary) {
+    if (sampleImportInProgress.current) return;
     const label = item.prompt?.trim() ? `"${item.prompt.trim()}"` : "this cull";
     if (!window.confirm(`Delete ${label} and its ${item.acceptedCount} imported photos? This cannot be undone. Your original files are not affected.`)) {
       return;
@@ -385,6 +438,7 @@ export function App() {
     projectToRestore.current = null;
     setProjectId(null);
     setRecentProjects(null);
+    setSamplesOpen(false);
     goTo("/");
   }
 
@@ -426,7 +480,7 @@ export function App() {
           </div>
           <div className="topbar-actions">
             <span className="privacy-status"><i aria-hidden="true" />{servedBySharedServer ? "Private to this browser" : "Private local workspace"}</span>
-            <button className="new-cull" type="button" onClick={startNewCull}>
+            <button className="new-cull" type="button" onClick={startNewCull} disabled={importingSample !== null}>
               Start new cull
             </button>
           </div>
@@ -440,7 +494,7 @@ export function App() {
           </p>
           <div className="hero-notes" aria-label="Workspace details">
             <span>JPEG workflow</span>
-            <span>10–30 photos per cull</span>
+            <span>{minGallerySize}–{galleryCapacity} photos per cull</span>
             <span>Originals stay untouched</span>
           </div>
         </div> : (
@@ -470,6 +524,8 @@ export function App() {
 
       <div className="workflow-overview"><GuidedSteps
         acceptedCount={acceptedCount}
+        minGallerySize={minGallerySize}
+        maxGallerySize={galleryCapacity}
         savedTarget={savedTarget}
         analysisStatus={analysisStatus}
         comparisons={comparisonProgress}
@@ -528,6 +584,42 @@ export function App() {
           </label>
         </div>
 
+        <div className="sample-picker">
+          <button
+            className="picker secondary"
+            type="button"
+            onClick={() => void toggleSamplePicker()}
+            disabled={busy || samplesLoading || samples?.length === 0}
+            aria-expanded={samplesOpen}
+            aria-controls="sample-gallery-choices"
+          >
+            Try a sample gallery
+          </button>
+          <div id="sample-gallery-choices" hidden={!samplesOpen}>
+            {samplesLoading && <p role="status">Loading sample galleries…</p>}
+            {samples?.length === 0 && <p role="status">Sample galleries are unavailable.</p>}
+            {sampleError && <p className="error" role="alert">{sampleError}</p>}
+            {samples && samples.length > 0 && (
+              <ul className="sample-options">
+                {samples.map((sample) => (
+                  <li key={sample.id}>
+                    <button
+                      className="picker secondary sample-option"
+                      type="button"
+                      disabled={busy}
+                      onClick={() => void importSample(sample)}
+                    >
+                      <strong>{sample.name}</strong>
+                      <span>{sample.photoCount} photos · Suggested target {sample.target}</span>
+                      {sample.photoCount >= 200 && <small>Analysis takes longer for this gallery.</small>}
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
+            {importingSample !== null && <p role="status">Importing sample photos…</p>}
+          </div>
+        </div>
         <PhotoGallery projectId={projectId} photos={photos} pendingFiles={selectedFiles} />
 
         {selectionNotice && <p className="hint" role="status">{selectionNotice}</p>}

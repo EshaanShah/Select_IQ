@@ -40,6 +40,7 @@ class VisitorResult:
     total_seconds: float = 0.0
     interpretation: str | None = None
     selected: int | None = None
+    max_provider_wait_seconds: int = 0
     failed_step: str | None = None
     error: str | None = None
 
@@ -101,6 +102,7 @@ def run_visitor(
     timeout: float,
     poll_interval: float,
     upload_batch: int = 8,
+    sample_id: str | None = None,
 ) -> VisitorResult:
     result = VisitorResult(visitor)
     started = time.monotonic()
@@ -108,19 +110,32 @@ def run_visitor(
     step = "create"
     try:
         step_started = time.monotonic()
-        project_id = _check(client.post("/projects"), step, (201,))["projectId"]
+        if sample_id:
+            step = "sample import"
+            # Establish the visitor cookie before starting the timed server-side import.
+            _check(client.get("/sample-galleries"), "catalog", (200,))
+            step_started = time.monotonic()
+            sample = _check(client.post(f"/sample-galleries/{sample_id}/projects"), step, (201,))
+            project_id, target = sample["projectId"], sample["target"]
+            result.steps[step] = time.monotonic() - step_started
+        else:
+            project_id = _check(client.post("/projects"), step, (201,))["projectId"]
         result.project_id = project_id
 
-        step = "import"  # in batches, as the phone app does through the tunnel
-        for start in range(0, len(photos), upload_batch):
-            files = [("files", (name, data, "image/jpeg")) for name, data in photos[start : start + upload_batch]]
-            _check(client.post(f"/projects/{project_id}/photos", files=files), step, (200,))
-        result.steps[step] = time.monotonic() - step_started
+        if not sample_id:
+            step = "import"  # in batches, as the phone app does through the tunnel
+            for start in range(0, len(photos), upload_batch):
+                files = [
+                    ("files", (name, data, "image/jpeg"))
+                    for name, data in photos[start : start + upload_batch]
+                ]
+                _check(client.post(f"/projects/{project_id}/photos", files=files), step, (200,))
+            result.steps[step] = time.monotonic() - step_started
 
-        step, step_started = "brief", time.monotonic()
-        brief = {"prompt": BRIEF, "target": target}
-        _check(client.post(f"/projects/{project_id}/brief", json=brief), step, (200,))
-        result.steps[step] = time.monotonic() - step_started
+            step, step_started = "brief", time.monotonic()
+            brief = {"prompt": BRIEF, "target": target}
+            _check(client.post(f"/projects/{project_id}/brief", json=brief), step, (200,))
+            result.steps[step] = time.monotonic() - step_started
 
         step, step_started = "analysis", time.monotonic()
         _check(client.post(f"/projects/{project_id}/analyze"), step, (200, 202))
@@ -139,6 +154,9 @@ def run_visitor(
         def interpreted() -> bool:
             body = _check(client.get(f"/projects/{project_id}/interpretation"), step, (200,))
             result.interpretation = body["status"]
+            result.max_provider_wait_seconds = max(
+                result.max_provider_wait_seconds, body.get("rateLimitWaitSeconds") or 0
+            )
             return body["status"] in FINISHED_INTERPRETATION
 
         _wait(step, deadline, poll_interval, interpreted)
@@ -148,6 +166,16 @@ def run_visitor(
         proposal = _check(client.post(f"/projects/{project_id}/recommendations", json={}), step, (201,))
         result.selected = proposal["selectedCount"]
         result.steps[step] = time.monotonic() - step_started
+        if sample_id:
+            step, step_started = "export", time.monotonic()
+            response = client.get(f"/projects/{project_id}/recommendations/export")
+            if response.status_code != 200 or "text/csv" not in response.headers.get(
+                "content-type", ""
+            ):
+                raise StepFailed(step, f"CSV export failed (HTTP {response.status_code}).")
+            result.steps[step] = time.monotonic() - step_started
+            if result.interpretation != "completed" or result.selected != target:
+                raise StepFailed("result", "Expected completed interpretation and the saved target.")
     except StepFailed as failure:
         result.failed_step, result.error = failure.step, str(failure)
     except httpx.HTTPError as failure:
@@ -164,11 +192,16 @@ def run_load_test(
     timeout: float = 600,
     poll_interval: float = 2.0,
     photos_dir: Path | None = None,
+    sample_ids: list[str] | None = None,
 ) -> list[VisitorResult]:
     """Run every visitor in its own thread and browser at once; results in visitor order."""
+    if sample_ids is not None:
+        visitors = len(sample_ids)
     results: list[VisitorResult | None] = [None] * visitors
     galleries = [
-        photos_from(photos_dir, photos) if photos_dir else synthetic_photos(photos, seed=index)
+        [] if sample_ids else (
+            photos_from(photos_dir, photos) if photos_dir else synthetic_photos(photos, seed=index)
+        )
         for index in range(visitors)
     ]
     barrier = threading.Barrier(visitors)
@@ -176,7 +209,10 @@ def run_load_test(
     def visit(index: int) -> None:
         with make_client() as client:
             barrier.wait()  # everyone starts together, like a crowd scanning the QR code
-            results[index] = run_visitor(client, index + 1, galleries[index], target, timeout, poll_interval)
+            results[index] = run_visitor(
+                client, index + 1, galleries[index], target, timeout, poll_interval,
+                sample_id=sample_ids[index] if sample_ids else None,
+            )
 
     threads = [threading.Thread(target=visit, args=(index,)) for index in range(visitors)]
     for thread in threads:
@@ -197,6 +233,8 @@ def summarize(results: list[VisitorResult]) -> str:
             else f"FAILED at {result.failed_step}: {result.error}"
         )
         lines.append(f"  visitor {result.visitor}: {result.total_seconds:.1f}s total ({steps}); {outcome}")
+        if result.max_provider_wait_seconds:
+            lines.append(f"    longest reported provider wait: {result.max_provider_wait_seconds}s")
     step_names = {name for result in results for name in result.steps}
     for name in sorted(step_names):
         slowest = max(result.steps.get(name, 0.0) for result in results)
@@ -212,6 +250,10 @@ def main() -> int:
     parser.add_argument("--target", type=int, default=6)
     parser.add_argument("--timeout", type=float, default=600, help="seconds allowed per visitor")
     parser.add_argument("--photos-dir", type=Path, help="real JPEGs to upload instead of synthetic ones")
+    parser.add_argument(
+        "--samples", nargs="+", metavar="ID",
+        help="use one configured sample per visitor instead of uploading photos",
+    )
     parser.add_argument(
         "--allow-http",
         action="store_true",
@@ -234,10 +276,12 @@ def main() -> int:
         target=args.target,
         timeout=args.timeout,
         photos_dir=args.photos_dir,
+        sample_ids=args.samples,
     )
     print(summarize(results))
     print(f"Wall-clock time for the whole run: {time.time() - wall_started:.1f}s")
-    return 0 if all(result.ok for result in results) else 1
+    expected_visitors = len(args.samples) if args.samples else args.visitors
+    return 0 if len(results) == expected_visitors and all(result.ok for result in results) else 1
 
 
 if __name__ == "__main__":
