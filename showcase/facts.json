@@ -1,0 +1,15 @@
+{
+  "//": "Facts printed on the poster and shown in the demo video. Change them here, then rebuild both.",
+  "name": "SelectIQ",
+  "tagline": "Turn a full shoot into a focused story.",
+  "url": "https://huntress-unloader-pointless.ngrok-free.dev",
+  "repo": "github.com/EshaanShah/Select_IQ",
+  "tests": {
+    "unit": 187,
+    "contract": 67,
+    "integration": 212,
+    "frontend": 104,
+    "e2e": 19,
+    "coverage": 94
+  }
+}
