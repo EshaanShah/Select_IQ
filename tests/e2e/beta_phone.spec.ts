@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 
 import { expect, test, type Page } from "@playwright/test";
 
-import { analyze, generate, importPhotos, saveBrief, setGroq } from "./support/betaGallery";
+import { aiReadingFinishes, expectProposal, importPhotos, setGroq, startCull } from "./support/betaGallery";
 
 async function expectFitsTheScreen(page: Page) {
   // Compare with the device's width: a phone's own layout width can grow to fit wide content.
@@ -28,22 +28,17 @@ test.describe("Beta on a phone @beta", () => {
     await expectTappable(page, "Import selected photographs");
     await importPhotos(page, 12);
     await expectFitsTheScreen(page);
-    await expectTappable(page, "Save brief and target");
-    await saveBrief(page, 4);
-    await expectTappable(page, "Analyze gallery");
-    await analyze(page);
-    await expect(page.getByText(/^Interpreted by /)).toBeVisible({ timeout: 40_000 });
-    await expectFitsTheScreen(page);
-
-    await page.getByRole("button", { name: "Start comparisons" }).tap();
+    await expectTappable(page, "Start cull");
+    await startCull(page, 4);
+    await aiReadingFinishes(page);
     for (let choice = 1; choice <= 5; choice += 1) {
-      await expect(page.getByText(`Comparison ${choice} of 5`)).toBeVisible();
+      await expect(page.getByText(`Choice ${choice} of 5`)).toBeVisible();
       await expectFitsTheScreen(page);
-      await expectTappable(page, /^Prefer /);
-      await page.getByRole("button", { name: /^Prefer / }).first().tap();
+      await expectTappable(page, "Choose left photo");
+      await page.getByRole("button", { name: "Choose left photo" }).tap();
     }
     await expect(page).toHaveURL(/\/review$/);
-    await generate(page, 4);
+    await expectProposal(page, 4);
     await expectFitsTheScreen(page);
     await expectTappable(page, /^Export CSV/);
 

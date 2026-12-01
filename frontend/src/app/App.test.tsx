@@ -39,7 +39,7 @@ describe("gallery import", () => {
     await waitFor(() => expect(screen.getByLabelText("1 photos accepted")).toBeInTheDocument());
     expect(screen.getByText("1 accepted, 1 rejected in this upload.")).toBeInTheDocument();
     expect(screen.getByText("broken.jpg")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Analyze gallery" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Start cull" })).toBeInTheDocument();
     expect(window.location.pathname).toBe("/direction");
     expect(screen.getByRole("button", { name: "Open valid.jpg" })).toBeInTheDocument();
   });
@@ -132,7 +132,8 @@ describe("prompt and target", () => {
           target: 5,
           acceptedCount: 15,
         }),
-      );
+      )
+      .mockResolvedValueOnce(response({ projectId: "project-1", analysisStatus: "queued" }, 202));
     render(<App />);
     const files = Array.from(
       { length: 15 },
@@ -148,10 +149,13 @@ describe("prompt and target", () => {
     fireEvent.change(screen.getByLabelText("Target number of photographs"), {
       target: { value: "5" },
     });
-    fireEvent.click(screen.getByRole("button", { name: "Save brief and target" }));
+    fireEvent.click(screen.getByRole("button", { name: "Start cull" }));
 
-    await waitFor(() => expect(screen.getByText(/brief and target saved/i)).toBeInTheDocument());
-    expect(fetchMock).toHaveBeenLastCalledWith(
+    // B-23c (#58): one press saves the brief and then starts the analysis.
+    await waitFor(() => expect(window.location.pathname).toBe("/analysis"));
+    expect(fetchMock.mock.calls[3][0]).toBe("http://localhost:8000/projects/project-1/analyze");
+    expect(fetchMock).toHaveBeenNthCalledWith(
+      3,
       "http://localhost:8000/projects/project-1/brief",
       expect.objectContaining({
         method: "POST",
@@ -203,7 +207,7 @@ describe("prompt and target", () => {
     fireEvent.change(screen.getByLabelText("Target number of photographs"), {
       target: { value: "2" },
     });
-    fireEvent.click(screen.getByRole("button", { name: "Save brief and target" }));
+    fireEvent.click(screen.getByRole("button", { name: "Start cull" }));
 
     expect(await screen.findByRole("alert")).toHaveTextContent(/brief.*blank|enter.*brief/i);
     expect(fetchMock).toHaveBeenCalledTimes(1);
@@ -229,7 +233,7 @@ describe("prompt and target", () => {
     fireEvent.change(screen.getByLabelText("Target number of photographs"), {
       target: { value: "13" },
     });
-    fireEvent.click(screen.getByRole("button", { name: "Save brief and target" }));
+    fireEvent.click(screen.getByRole("button", { name: "Start cull" }));
 
     expect(await screen.findByRole("alert")).toHaveTextContent(/target.*12|accepted.*12/i);
     expect(fetchMock).toHaveBeenCalledTimes(1);
@@ -241,6 +245,7 @@ describe("brief interpretation", () => {
     fetchMock.mockReset();
     window.localStorage.clear();
     window.localStorage.setItem("selectiq.projectId", "project-1");
+    window.history.replaceState({}, "", "/"); // one test below opens /review
   });
 
   const completedStatus = {
@@ -290,10 +295,11 @@ describe("brief interpretation", () => {
     ranking: [],
   };
 
-  it("offers proposal generation with the saved target once analysis completes", async () => {
+  it("shows the proposal with the saved target on the review screen once analysis completes", async () => {
+    window.history.replaceState({}, "", "/review"); // B-23c: the proposal moved off /analysis
     route(notStarted);
     render(<App />);
-    expect(await screen.findByRole("heading", { name: "Generate a proposal" })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "Your proposal" })).toBeInTheDocument();
     expect(screen.getByText("Target: 2 photographs, from your saved brief.")).toBeInTheDocument();
   });
 
@@ -333,11 +339,12 @@ describe("brief interpretation", () => {
     );
     render(<App />);
 
-    fireEvent.click(await screen.findByRole("button", { name: "Start comparisons" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Continue to comparisons" }));
 
-    expect(await screen.findByAltText("candid.jpg")).toBeInTheDocument();
-    expect(screen.getByAltText("portrait.jpg")).toBeInTheDocument();
-    expect(screen.getByText(/comparison 1 of 5/i)).toBeInTheDocument();
+    expect(await screen.findByAltText("Left photo")).toBeInTheDocument();
+    expect(screen.getByAltText("Right photo")).toBeInTheDocument();
+    expect(screen.queryByText(/candid\.jpg|portrait\.jpg/i)).not.toBeInTheDocument();
+    expect(screen.getByText(/choice 1 of 5/i)).toBeInTheDocument();
   });
 
   it("shows the model's auditable interpretation and guided ranking", async () => {
@@ -442,7 +449,7 @@ describe("proposal step", () => {
     );
     render(<App />);
     await screen.findByLabelText("3 photos accepted");
-    expect(screen.queryByRole("heading", { name: "Generate a proposal" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "Your proposal" })).not.toBeInTheDocument();
   });
 });
 

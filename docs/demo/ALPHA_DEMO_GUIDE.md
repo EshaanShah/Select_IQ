@@ -94,9 +94,10 @@ It runs the real Groq client against a **mocked Groq** (`tests/e2e/support/beta_
 | Scenario | What it guards |
 |---|---|
 | 100 photos, target 20 | Rubric + 4 batches of at most 30 photos and 3 sheets, every photo reviewed once, exactly 20 rows in the CSV |
-| Failed batch | "Partially AI-informed", the failed batch is named, notes withheld, **Retry 1 failed batch** re-runs only that one |
+| Failed batch | "Partially AI-informed", the failed batch is named, notes withheld, **Retry 1 failed batch** re-runs only that one, and the next proposal uses it |
 | Rate limit | The wait is shown, then the review finishes without a click |
-| Groq down | "AI interpretation unavailable — using basic relevance", the cull still works, **Retry AI interpretation** recovers |
+| Groq down | "AI interpretation unavailable — using basic relevance", the cull still works, **Retry AI reading** recovers |
+| Choices finished before the AI | The choices are kept, the page says the AI is still running, and **Try again** makes the proposal |
 | Slow local models | The page keeps following the analysis while the brief is still being encoded |
 | Gibberish brief | Stopped in the browser: no request to the server or Groq |
 | Prompt-injection brief | The screener's reason is shown, nothing is saved, no photo reaches Groq |

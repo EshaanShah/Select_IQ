@@ -49,28 +49,53 @@ export async function importPhotos(page: Page, count: number, skip = 0) {
   await expect(page.getByLabel(`${count} photos accepted`)).toBeVisible({ timeout: 30_000 });
 }
 
+/** Fill in the brief and press Start cull, whether or not the brief will be accepted. */
 export async function fillBrief(page: Page, brief: string, target: number) {
   await page.getByLabel("Creative brief").fill(brief);
   await page.getByLabel("Target number of photographs").fill(String(target));
-  await page.getByRole("button", { name: "Save brief and target" }).click();
+  await page.getByRole("button", { name: "Start cull" }).click();
 }
 
-export async function saveBrief(page: Page, target: number) {
-  await fillBrief(page, betaBrief, target);
-  await expect(page.getByText("Brief and target saved.")).toBeVisible();
+/** Start the cull and wait until the comparisons open on their own. */
+export async function startCull(page: Page, target: number, brief = betaBrief) {
+  await fillBrief(page, brief, target);
+  await expect(page.getByText("Choice 1 of 5")).toBeVisible({ timeout: 30_000 });
+  await expect(page).toHaveURL(/\/compare$/);
 }
 
-export async function analyze(page: Page) {
-  await page.getByRole("button", { name: "Analyze gallery" }).click();
-  await expect(page).toHaveURL(/\/analysis$/);
+/** The short AI status shown beside the comparisons. */
+export function aiStatus(page: Page) {
+  return page.locator(".interpretation-status");
 }
 
-export async function generate(page: Page, target: number) {
-  await page.getByRole("button", { name: "Generate proposal" }).click();
+export async function aiReadingFinishes(page: Page) {
+  await expect(aiStatus(page)).toContainText("AI guidance ready", { timeout: 40_000 });
+}
+
+/** Open the full AI reading: summary, notes, failures and retry. */
+export async function openReading(page: Page) {
+  await page.getByRole("button", { name: /03\s*Analysis/ }).click();
+  await expect(page.getByRole("heading", { name: "AI brief interpretation" })).toBeVisible();
+}
+
+export async function openReview(page: Page) {
+  await page.getByRole("button", { name: /05\s*Review/ }).click();
+}
+
+export async function expectProposal(page: Page, target: number) {
   await expect(
-    page.getByRole("region", { name: "Generate a proposal" }).getByText(`${target} of ${target} selected`),
+    page.getByRole("region", { name: "Your proposal" }).getByText(`${target} of ${target} selected`),
   ).toBeVisible();
   await expect(
     page.getByRole("list", { name: "Proposed photographs" }).getByRole("listitem"),
   ).toHaveCount(target);
+}
+
+/** Make the five choices; the review then opens by itself. */
+export async function makeChoices(page: Page) {
+  for (let choice = 1; choice <= 5; choice += 1) {
+    await expect(page.getByText(`Choice ${choice} of 5`)).toBeVisible();
+    await page.getByRole("button", { name: "Choose left photo" }).click();
+  }
+  await expect(page).toHaveURL(/\/review$/);
 }
