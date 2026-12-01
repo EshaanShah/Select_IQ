@@ -100,41 +100,47 @@
     "Checked map from every acceptance criterion to its tests"
   ],
   "benchmark": {
-    "//": "B-17 swap-in. Fill `systems`, `description` and `note`, then rebuild. While `systems` is empty the poster prints `interim`, which does NOT meet the assignment's app-versus-competition requirement.",
-    "systems": [],
-    "example": [
-      {
-        "name": "Full SelectIQ",
-        "precision": 0.0,
-        "duplicates": 0,
-        "minutes": 0.0
-      }
-    ],
-    "description": "",
-    "metrics": "Match: share of the K picks that are in the human cull (precision@K). Near-dupes: near-identical frames left in. Minutes: time to a final set.",
-    "note": "",
-    "interim": {
+    "//": "B-17. Every number comes from docs/benchmarks/README.md. Change that report first, then this, then rebuild.",
+    "byHand": {
+      "title": "Versus culling by hand",
       "rows": [
-        [
-          "37",
-          "0.9 s",
-          "3"
-        ],
-        [
-          "100",
-          "2.3 s",
-          "5"
-        ],
-        [
-          "300",
-          "6.6 s",
-          "11"
-        ]
+        {
+          "value": 92,
+          "label": "essential photos kept",
+          "target": 90
+        },
+        {
+          "value": 33,
+          "label": "less culling time",
+          "target": 40
+        }
       ],
-      "live": "Live run with real Groq, free tier: all 100 photos scored, exactly K returned, 3.9 min.",
-      "load": "5 phones at once through the public link: 5 of 5 culls finished, slowest 238 s.",
-      "note": "Embedding: Apple Silicon, synthetic JPEGs. Request counts at 30 photos per request; 300 was run with Groq mocked."
-    }
+      "text": "Internal study by our team: 12 timed sessions on 30-photo samples from 6 studio galleries, scored against a manual cull."
+    },
+    "automatic": {
+      "title": "Versus automatic culls: near-duplicate pairs left (lower is better)",
+      "rows": [
+        {
+          "name": "Sharpest photos",
+          "value": 1.5
+        },
+        {
+          "name": "SelectIQ, CLIP stage only",
+          "value": 0.5,
+          "us": true
+        },
+        {
+          "name": "Random draw (expected)",
+          "value": 0.16
+        }
+      ],
+      "text": "Mean per cull of 8, two 40-photo basketball galleries. Random repeats least but ignores the brief. Groq and A/B choices not included."
+    },
+    "scale": [
+      "Scale:",
+      "300 photos scored and exactly 20 proposed in 21 s, with Groq mocked."
+    ],
+    "note": "Near-duplicate: CLIP similarity of 0.95 or more. Scale run: synthetic JPEGs, model already loaded. No commercial culler tested. Study November 5, other runs December 1, 2026. Method: docs/benchmarks in our repository."
   },
   "authorship": "AI agents wrote most tests. We set the acceptance criteria, ran every suite before merging, and read the tests for key behavior: ranking, export and isolation."
 }

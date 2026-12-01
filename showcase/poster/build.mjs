@@ -61,19 +61,18 @@ const levels = [["Unit", t.unit, "#0b0f16"], ["Contract", t.contract, "#4a3a7c"]
 const total = levels.reduce((sum, level) => sum + level[1], 0);
 
 function benchmark() {
-  const b = c.benchmark;
-  if (b.systems.length === 0) {
-    console.error("WARNING: benchmark.systems is empty. The assignment requires results for the app versus the competition (B-17, #46).");
-    const i = b.interim;
-    return `<h2>Benchmark: speed and scale</h2><table><tr><th>Photos</th><th>Local embedding</th><th>Groq requests</th></tr>${i.rows.map((r) => `<tr>${r.map((v) => `<td>${v}</td>`).join("")}</tr>`).join("")}</table>
-      <p>${esc(i.live)}</p><p>${esc(i.load)}</p><p class="fine">${esc(i.note)}</p>`;
-  }
-  if (!b.description || !b.note) throw new Error("benchmark.description (how it was run) and benchmark.note (limits) are required with results.");
-  const best = Math.max(...b.systems.map((s) => s.precision)) || 1;
-  return `<h2>Benchmark vs the competition</h2><p class="desc">${esc(b.description)}</p>
-    <div class="hb th"><span></span><span>Match</span><span></span><span>Near-dupes</span><span>Minutes</span></div>
-    ${b.systems.map((s) => `<div class="hb${/selectiq/i.test(s.name) ? " us" : ""}"><span>${esc(s.name)}</span><span><i style="width:${(s.precision / best) * 100}%"></i></span><span>${Math.round(s.precision * 100)}%</span><span>${s.duplicates}</span><span>${s.minutes}</span></div>`).join("")}
-    <p class="fine">${esc(b.metrics)} ${esc(b.note)}</p>`;
+  const { byHand, automatic, scale, note: limits } = c.benchmark;
+  const most = Math.max(...automatic.rows.map((r) => r.value));
+  const met = (r) => `Target ${r.target}%: ${r.value >= r.target ? "met" : "missed"}`;
+  return `<h2>Benchmark vs the competition</h2>
+    <h4>${esc(byHand.title)}</h4>
+    <div class="goals">${byHand.rows.map((r) => `<div><p><b>${r.value}%</b><span><strong>${esc(r.label)}</strong><br>${met(r)}</span></p><div class="track"><i style="width:${r.value}%"></i><u style="left:${r.target}%"></u></div></div>`).join("")}</div>
+    <p class="desc">${esc(byHand.text)}</p>
+    <h4>${esc(automatic.title)}</h4>
+    ${automatic.rows.map((r) => `<div class="hb${r.us ? " us" : ""}"><span>${esc(r.name)}</span><span><i style="width:${(r.value / most) * 100}%"></i></span><span>${r.value.toFixed(2)}</span></div>`).join("")}
+    <p class="desc">${esc(automatic.text)}</p>
+    <p class="desc"><strong>${esc(scale[0])}</strong> ${esc(scale[1])}</p>
+    <p class="fine">${esc(limits)}</p>`;
 }
 
 const dl = (items) => `<dl>${items.map(([term, text]) => `<dt>${esc(term)}:</dt> <dd>${esc(text)}</dd>`).join("")}</dl>`;

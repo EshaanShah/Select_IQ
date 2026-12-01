@@ -43,7 +43,7 @@ h1{font-size:196pt;line-height:.92;margin:.4in 0 .46in -.08in;letter-spacing:-.0
 .moat li{list-style:none;padding:.18in 0 .2in;border-top:.02in solid var(--rule)}
 .moat li:first-child{border-top:0;padding-top:0}
 .moat h3{margin-bottom:.08in}
-.low3{display:grid;grid-template-columns:11.4in 10.9in 1fr;column-gap:1in}
+.low3{display:grid;grid-template-columns:11.4in 12.2in 1fr;column-gap:1in}
 .low3>div:nth-child(2){margin-right:0}
 /* scorecard */
 .total{display:flex;gap:.7in;align-items:flex-end;margin-bottom:.28in}
@@ -64,8 +64,15 @@ td{font-size:37pt;font-weight:750;letter-spacing:-.02em;text-align:right;padding
 th:first-child,td:first-child{text-align:left}
 .bench p{margin-top:.2in;font-size:26pt;line-height:1.26}
 .bench .fine,.fine{font-size:20pt;line-height:1.28;color:var(--muted)}
-.hb{display:grid;grid-template-columns:3.2in 1fr 1.1in 1.75in 1.25in;align-items:center;column-gap:.14in;font-size:26pt;line-height:1.1;padding:.12in 0;border-top:.02in solid var(--rule)}.hb.th{border:0;color:var(--muted);font-size:22pt;padding:0 0 .06in}.hb span:nth-child(n+3){text-align:right}.hb i{display:block;height:.42in;background:#9aa5b3;border-radius:0 .07in .07in 0}.hb.us i{background:var(--violet)}.hb.us{font-weight:750}
-.hb i{display:block;height:.46in;background:#9aa5b3;border-radius:0 .07in .07in 0}.hb.us i{background:var(--violet)}.hb.us{font-weight:750}
+.hb{display:grid;grid-template-columns:4.75in 1fr .9in;align-items:center;column-gap:.14in;font-size:25pt;line-height:1.1;padding:.07in 0}
+.hb span:last-child{text-align:right;font-weight:750}.hb.us{font-weight:750}
+.hb i{display:block;height:.34in;background:#9aa5b3;border-radius:0 .07in .07in 0}.hb.us i{background:var(--violet)}
+.goals{display:grid;grid-template-columns:6.3in 1fr;column-gap:.5in;margin-bottom:.14in}
+.bench .goals p{display:flex;align-items:center;gap:.16in;font-size:25pt;line-height:1.14;margin:.02in 0 .14in}
+.goals p>b{font-size:72pt;line-height:.95;letter-spacing:-.05em}
+.track{position:relative;height:.34in;background:#dfe4ea;border-radius:0 .07in .07in 0}
+.track i{display:block;height:100%;background:var(--violet);border-radius:0 .07in .07in 0}
+.track u{position:absolute;top:-.07in;bottom:-.07in;width:.05in;margin-left:-.025in;background:var(--ink);box-shadow:0 0 0 .025in #fff}
 /* tools */
 .tools dl{font-size:25pt;line-height:1.24}.tools dt,.tools dd{display:inline}.tools dt{font-weight:750}.tools dd:after{content:'';display:block;height:.1in}
 .tools h4{font-size:26pt;font-weight:700;color:var(--violet);margin:0 0 .12in}
@@ -92,5 +99,5 @@ h4{font-size:26pt;font-weight:700;color:var(--violet);line-height:1.2}
 .total{gap:.6in;align-items:flex-start}.total div span{display:block;line-height:1.15;margin-top:.08in}
 .low3 h4{margin:0 0 .06in}.auth{font-size:25pt;line-height:1.25;margin-bottom:.06in}
 .tools h4{margin:.2in 0 .06in}.tools h2+h4{margin-top:0}
-.bench .desc{margin:0 0 .16in;font-size:25pt;line-height:1.24}
+.bench .desc{margin:.06in 0 .14in;font-size:24pt;line-height:1.22}.bench .fine{margin-top:0}
 .sheet{padding-top:.28in;padding-bottom:.24in}.edge.top{margin-bottom:.18in}.edge.bottom{margin-top:.18in}.ticks li{margin-top:.04in}

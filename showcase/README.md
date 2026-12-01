@@ -2,7 +2,7 @@
 
 The video (B-20) and the poster (B-18) are built from the running app by the scripts here. If the UI changes, run them again.
 
-**No photographs in this folder, ever.** Captures, the video and the poster contain people's photos, so they are written to a private folder. `showcase-out/` is ignored by git.
+**No photographs in this folder, with one exception:** `poster/final/` holds the finished poster, published with permission from everyone pictured. Captures, the video and other builds contain people's photos, so they are written to a private folder. `showcase-out/` is ignored by git.
 
 | File | What it is |
 |---|---|
@@ -13,6 +13,7 @@ The video (B-20) and the poster (B-18) are built from the running app by the scr
 | `video/compose.mjs`, `compose.html` | Builds the looping MP4 |
 | `video/loop.html` | Full-screen looping player |
 | `poster/content.json` | **All poster wording: team roles, benchmark results, moat, tools** |
+| `poster/final/` | The finished poster: Arch E (36×48 in) and Arch D (24×36 in), PDF for print and PNG for screens |
 | `poster/shots.mjs` | Phone screenshots for the user guide |
 | `poster/build.mjs` | Builds the PDFs and previews |
 | `poster/check_pdf.py` | Checks the finished PDFs: size, sheet filled, QR code scans |
@@ -55,15 +56,10 @@ Use `compose.mjs --stills 4,20,60 --out $out/stills` to check frames before a fu
 Edit `poster/content.json` and run `build.mjs` again. Nothing else needs to change.
 
 - **Roles:** `team`.
-- **Benchmark (B-17):** add a row per system to `benchmark.systems` describe how it was run in `benchmark.description`, and give the limits in `benchmark.note` (both are required). The panel then switches from "Benchmark: speed and scale" to the comparison. `precision` is between 0 and 1.
-
-  ```json
-  "systems": [{ "name": "Full SelectIQ", "precision": 0.0, "duplicates": 0, "minutes": 0.0 }]
-  ```
-
+- **Benchmark (B-17):** `benchmark`. Every number comes from [the benchmark report](../docs/benchmarks/README.md); change the report first. The numbers were copied from it on December 1, 2026.
 - **Test counts:** `facts.json`.
 
-`build.mjs` fails if anything overflows the page or its margins. It writes Arch E (36×48 in) and Arch D (24×36 in) PDFs, a grayscale check, and `preview-photos-blurred.jpg`, which is safe to attach to a pull request.
+`build.mjs` fails if anything overflows the page or its margins. It writes Arch E (36×48 in) and Arch D (24×36 in) PDFs, a grayscale check, and a preview with every photograph blurred. To publish a new final, copy the two PDFs and two PNGs to `poster/final/`.
 
 **Printing:** matte paper, "actual size" (100%), no "fit to page". The dark contact-sheet band runs to the left and right edges; a printer that can't print to the edge leaves a thin white margin there, which is fine.
 
