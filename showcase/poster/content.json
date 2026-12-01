@@ -25,7 +25,7 @@
     },
     {
       "shot": "2-brief",
-      "y": "62%",
+      "y": "74%",
       "title": "Write a brief, set K",
       "text": "Describe the story and how many to keep. Tap “Start cull”."
     },
@@ -50,16 +50,16 @@
   ],
   "moat": [
     {
-      "title": "Taste from five choices",
-      "text": "Most cullers score sharpness, exposure and faces. We learn this project’s taste from a brief and five taps, not a long labeling session."
-    },
-    {
-      "title": "Three signals, one ranking you can audit",
-      "text": "Brief match, AI guidance and your choices fuse into exactly K on our own machine. That takes more than wrapping a vision model: AI notes move a score by at most ±0.05."
+      "title": "Your brief plus your choices",
+      "text": "Most cullers score sharpness, exposure and faces. We combine a written brief with five A/B choices, so the ranking learns this photographer’s taste for this shoot."
     },
     {
       "title": "Reproducible by contract",
-      "text": "The same photos, brief, choices and stored AI notes give the same K every time. End-to-end tests enforce it, so quality can be checked release after release."
+      "text": "The same photos, brief, choices and stored AI notes give the same K every time. End-to-end tests enforce it, so any drift in the ranking is caught."
+    },
+    {
+      "title": "Built by people who know the cull",
+      "text": "We know photography and how culling works. So near-identical burst frames are reviewed together, a photo that loses a pair can still make the cut, and the photographer has the final say."
     }
   ],
   "tools": {
@@ -87,6 +87,10 @@
       [
         "Superpowers",
         "brainstorming, TDD, code review"
+      ],
+      [
+        "/grill-me",
+        "questioned our plans before we built"
       ],
       [
         "/canvas-design, /make-poster, /brag",
@@ -140,7 +144,7 @@
       "Scale:",
       "300 photos scored and exactly 20 proposed in 21 s, with Groq mocked."
     ],
-    "note": "Near-duplicate: CLIP similarity of 0.95 or more. Scale run: synthetic JPEGs, model already loaded. No commercial culler tested. Study November 5, other runs December 1, 2026. Method: docs/benchmarks in our repository."
+    "note": "Near-duplicate: CLIP similarity of 0.95 or more. Scale: synthetic JPEGs, model loaded."
   },
   "authorship": "AI agents wrote most tests. We set the acceptance criteria, ran every suite before merging, and read the tests for key behavior: ranking, export and isolation."
 }
