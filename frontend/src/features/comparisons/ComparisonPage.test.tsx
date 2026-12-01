@@ -33,9 +33,13 @@ describe("pairwise feedback", () => {
 
     const images = await screen.findAllByRole("img");
     expect(images).toHaveLength(2);
-    expect(images[0]).toHaveAttribute("alt", "candid-reaction.jpg");
-    expect(images[1]).toHaveAttribute("alt", "formal-portrait.jpg");
-    expect(screen.getByText(/comparison 1 of 5/i)).toBeInTheDocument();
+    expect(images[0]).toHaveAttribute("alt", "Left photo");
+    expect(images[1]).toHaveAttribute("alt", "Right photo");
+    expect(screen.queryByText(/candid-reaction|formal-portrait/i)).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /choose left photo/i })).toContainElement(images[0]);
+    expect(screen.getByRole("button", { name: /choose right photo/i })).toContainElement(images[1]);
+    expect(screen.getByRole("list", { name: /comparison progress/i }).children).toHaveLength(5);
+    expect(screen.getByText(/choice 1 of 5/i)).toBeInTheDocument();
   });
 
   it("submits the selected winner and advances to the next pair", async () => {
@@ -67,11 +71,11 @@ describe("pairwise feedback", () => {
       )
       .mockResolvedValueOnce(response(secondPair));
     render(<ComparisonPage projectId="project-1" />);
-    await screen.findByAltText("candid-reaction.jpg");
+    await screen.findByAltText("Left photo");
 
-    fireEvent.click(screen.getByRole("button", { name: /prefer candid-reaction.jpg/i }));
+    fireEvent.click(screen.getByRole("button", { name: /choose left photo/i }));
 
-    await waitFor(() => expect(screen.getByAltText("celebration.jpg")).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByAltText("Left photo")).toBeInTheDocument());
     expect(fetchMock).toHaveBeenNthCalledWith(
       2,
       "http://localhost:8000/projects/project-1/comparisons",
@@ -85,7 +89,7 @@ describe("pairwise feedback", () => {
         }),
       }),
     );
-    expect(screen.getByText(/comparison 2 of 5/i)).toBeInTheDocument();
+    expect(screen.getByText(/choice 2 of 5/i)).toBeInTheDocument();
   });
 
   it("supports keyboard selection for visual culling", async () => {
@@ -96,7 +100,7 @@ describe("pairwise feedback", () => {
         response({ ...firstPair, sequence: 6, completed: true, photoA: null, photoB: null }),
       );
     render(<ComparisonPage projectId="project-1" />);
-    await screen.findByAltText("formal-portrait.jpg");
+    await screen.findByAltText("Right photo");
 
     fireEvent.keyDown(window, { key: "ArrowRight" });
 
@@ -132,9 +136,9 @@ describe("pairwise feedback", () => {
         }),
       );
     render(<ComparisonPage projectId="project-1" />);
-    await screen.findByAltText("formal-portrait.jpg");
+    await screen.findByAltText("Right photo");
 
-    fireEvent.click(screen.getByRole("button", { name: /prefer formal-portrait.jpg/i }));
+    fireEvent.click(screen.getByRole("button", { name: /choose right photo/i }));
 
     expect(await screen.findByText(/comparison session complete/i)).toBeInTheDocument();
     expect(screen.getByText(/5 of 5 choices complete/i)).toBeInTheDocument();
@@ -154,14 +158,14 @@ describe("pairwise feedback", () => {
       .mockResolvedValueOnce(response(firstPair))
       .mockResolvedValueOnce(response({ detail: "The choice could not be saved." }, 500));
     render(<ComparisonPage projectId="project-1" />);
-    await screen.findByAltText("candid-reaction.jpg");
+    await screen.findByAltText("Left photo");
 
-    fireEvent.click(screen.getByRole("button", { name: /prefer candid-reaction.jpg/i }));
+    fireEvent.click(screen.getByRole("button", { name: /choose left photo/i }));
 
     expect(await screen.findByRole("alert")).toHaveTextContent(/choice could not be saved/i);
-    expect(screen.getByAltText("candid-reaction.jpg")).toBeInTheDocument();
-    expect(screen.getByAltText("formal-portrait.jpg")).toBeInTheDocument();
-    expect(screen.getByText(/comparison 1 of 5/i)).toBeInTheDocument();
+    expect(screen.getByAltText("Left photo")).toBeInTheDocument();
+    expect(screen.getByAltText("Right photo")).toBeInTheDocument();
+    expect(screen.getByText(/choice 1 of 5/i)).toBeInTheDocument();
     expect(fetchMock).toHaveBeenCalledTimes(2);
   });
 
@@ -171,14 +175,47 @@ describe("pairwise feedback", () => {
       .mockResolvedValueOnce(response(firstPair))
       .mockReturnValueOnce(pendingSave.promise);
     render(<ComparisonPage projectId="project-1" />);
-    await screen.findByAltText("candid-reaction.jpg");
-    const winnerButton = screen.getByRole("button", { name: /prefer candid-reaction.jpg/i });
+    await screen.findByAltText("Left photo");
+    const winnerButton = screen.getByRole("button", { name: /choose left photo/i });
 
     fireEvent.click(winnerButton);
     fireEvent.click(winnerButton);
 
     expect(fetchMock).toHaveBeenCalledTimes(2);
     expect(winnerButton).toBeDisabled();
+    expect(winnerButton).toHaveClass("selected");
+  });
+
+  it("chooses a photo with a horizontal swipe and ignores a short drag", async () => {
+    fetchMock
+      .mockResolvedValueOnce(response(firstPair))
+      .mockResolvedValueOnce(response({ winnerId: "photo-b" }, 201))
+      .mockResolvedValueOnce(response({ ...firstPair, sequence: 2 }));
+    render(<ComparisonPage projectId="project-1" />);
+    const chooser = await screen.findByRole("group", { name: /choose the stronger photograph/i });
+
+    fireEvent(chooser, new MouseEvent("pointerdown", { bubbles: true, clientX: 200 }));
+    fireEvent(chooser, new MouseEvent("pointerup", { bubbles: true, clientX: 180 }));
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+
+    fireEvent(chooser, new MouseEvent("pointerdown", { bubbles: true, clientX: 220 }));
+    fireEvent(chooser, new MouseEvent("pointerup", { bubbles: true, clientX: 80 }));
+    await waitFor(() => expect(fetchMock).toHaveBeenNthCalledWith(
+      2,
+      "http://localhost:8000/projects/project-1/comparisons",
+      expect.objectContaining({ body: expect.stringContaining('"winnerId":"photo-b"') }),
+    ));
+  });
+
+  it("announces the selected side without exposing a camera filename", async () => {
+    const pendingSave = deferred<Response>();
+    fetchMock.mockResolvedValueOnce(response(firstPair)).mockReturnValueOnce(pendingSave.promise);
+    render(<ComparisonPage projectId="project-1" />);
+
+    fireEvent.click(await screen.findByRole("button", { name: /choose left photo/i }));
+
+    expect(screen.getByRole("status")).toHaveTextContent("Left photo selected");
+    expect(screen.getByRole("status")).not.toHaveTextContent(/candid-reaction\.jpg/i);
   });
 });
 

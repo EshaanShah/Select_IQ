@@ -138,12 +138,17 @@ h3 { color: var(--text); }
 .analysis-card { display: grid; gap: 20px; }
 .analysis-failures { margin-top: 0; }
 
-.comparison-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; margin-top: 22px; }
-.comparison-grid article { display: grid; gap: 10px; padding: 9px; border: 1px solid var(--line); border-radius: 16px; background: #0a0e14; }
-.comparison-grid img { width: 100%; aspect-ratio: 4 / 3; border-radius: 10px; object-fit: cover; background: var(--surface-soft); }
-.comparison-grid button { border: 1px solid var(--line-strong); border-radius: 9px; padding: 12px; background: var(--surface-soft); color: var(--text); cursor: pointer; font-weight: 750; }
-.comparison-grid button:hover { border-color: var(--accent-strong); color: var(--accent); }
-.comparison-grid button:disabled { cursor: not-allowed; opacity: 0.45; }
+.comparison-progress { display: flex; gap: 8px; margin: 12px 0 0; padding: 0; list-style: none; }
+.comparison-progress li { width: 9px; height: 9px; border: 1px solid var(--line-strong); border-radius: 999px; background: transparent; }
+.comparison-progress li.complete { border-color: var(--accent-strong); background: var(--accent-strong); }
+.comparison-progress li.current { border-color: var(--accent); background: var(--accent); box-shadow: 0 0 0 4px rgb(216 255 63 / 12%); }
+.comparison-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin-top: 16px; touch-action: pan-y; }
+.comparison-choice { position: relative; min-width: 0; padding: 0; overflow: hidden; border: 2px solid transparent; border-radius: 18px; background: #0a0e14; color: var(--text); cursor: pointer; transition: border-color 140ms ease, transform 140ms ease, opacity 140ms ease; }
+.comparison-choice img { display: block; width: 100%; height: min(62vh, 660px); min-height: 360px; object-fit: contain; background: #05070a; }
+.comparison-choice span { position: absolute; inset: auto 12px 12px; width: max-content; padding: 7px 11px; border-radius: 999px; background: rgb(5 7 10 / 78%); color: #fff; font-size: 0.78rem; font-weight: 800; letter-spacing: 0.08em; text-transform: uppercase; backdrop-filter: blur(8px); }
+.comparison-choice:hover, .comparison-choice:focus-visible { border-color: var(--accent-strong); outline: none; }
+.comparison-choice.selected { border-color: var(--accent); transform: scale(0.985); }
+.comparison-choice:disabled:not(.selected) { cursor: wait; opacity: 0.5; }
 .comparison-hint { margin-top: 7px !important; color: var(--dim) !important; font-size: 0.78rem; }
 
 .proposal { margin-top: 18px; }
@@ -397,6 +402,7 @@ h3 { color: var(--text); }
   .pickers { grid-template-columns: 1fr; }
   .selection { display: grid; gap: 6px; }
   .comparison-grid { grid-template-columns: 1fr; }
+  .comparison-choice img { height: min(38vh, 420px); min-height: 240px; }
   .target-row, .export-row { align-items: stretch; flex-direction: column; }
   .target-row .submit, .submit.export { width: 100%; }
 }
