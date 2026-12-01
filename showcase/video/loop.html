@@ -1,0 +1,13 @@
+<!doctype html>
+<!-- Keep this file next to SelectIQ-demo-loop.mp4, open it in any browser, and click once for full screen. -->
+<html lang="en"><head><meta charset="utf-8"><title>SelectIQ demo loop</title>
+<style>html,body{margin:0;height:100%;background:#070a0f;overflow:hidden;cursor:none}video{width:100vw;height:100vh;object-fit:contain}</style></head>
+<body><video src="SelectIQ-demo-loop.mp4" autoplay muted loop playsinline></video>
+<script>
+const video = document.querySelector("video");
+document.addEventListener("click", () => document.documentElement.requestFullscreen?.());
+// If the laptop sleeps or a browser pauses the video, start it again.
+setInterval(() => { if (video.paused || video.ended) { if (video.ended) video.currentTime = 0; video.play().catch(() => {}); } }, 2000);
+navigator.wakeLock?.request("screen").catch(() => {});
+document.addEventListener("visibilitychange", () => { if (!document.hidden) { navigator.wakeLock?.request("screen").catch(() => {}); video.play().catch(() => {}); } });
+</script></body></html>

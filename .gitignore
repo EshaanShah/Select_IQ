@@ -39,3 +39,6 @@ demo_gallery_2/
 # Test coverage data
 .coverage
 htmlcov/
+
+# Showcase captures, video and poster contain photographs
+showcase-out/
