@@ -168,6 +168,13 @@ class ProjectService:
             )
 
     def set_prompt_and_target(self, project_id: str, prompt: str, target: int) -> Project:
+        return self._save_brief(project_id, prompt, target, screen=True)
+
+    def save_sample_brief(self, project_id: str, prompt: str, target: int) -> Project:
+        """Save a brief from the operator's catalog without making a provider request."""
+        return self._save_brief(project_id, prompt, target, screen=False)
+
+    def _save_brief(self, project_id: str, prompt: str, target: int, *, screen: bool) -> Project:
         project = self._require_project(project_id)
         validate_brief(prompt)
         if isinstance(target, bool) or not isinstance(target, int):
@@ -191,7 +198,8 @@ class ProjectService:
                 f"The target must be smaller than the {accepted_count} accepted photos; keeping "
                 "every photograph leaves nothing to cull."
             )
-        self._screen(project_id, prompt)
+        if screen:
+            self._screen(project_id, prompt)
         if not self.repository.save_prompt_and_target(project_id, prompt, target):
             raise ProjectNotFoundError(f"Project {project_id} was not found.")
         return self._require_project(project_id)

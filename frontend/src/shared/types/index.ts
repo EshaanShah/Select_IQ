@@ -198,3 +198,10 @@ export type SatisfactionFeedback = {
   comment: string | null;
   createdAt?: string | null;
 };
+export type SampleGallery = {
+  id: string;
+  name: string;
+  photoCount: number;
+  brief: string;
+  target: number;
+};
