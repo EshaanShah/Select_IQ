@@ -341,9 +341,10 @@ describe("brief interpretation", () => {
 
     fireEvent.click(await screen.findByRole("button", { name: "Continue to comparisons" }));
 
-    expect(await screen.findByAltText("candid.jpg")).toBeInTheDocument();
-    expect(screen.getByAltText("portrait.jpg")).toBeInTheDocument();
-    expect(screen.getByText(/comparison 1 of 5/i)).toBeInTheDocument();
+    expect(await screen.findByAltText("Left photo")).toBeInTheDocument();
+    expect(screen.getByAltText("Right photo")).toBeInTheDocument();
+    expect(screen.queryByText(/candid\.jpg|portrait\.jpg/i)).not.toBeInTheDocument();
+    expect(screen.getByText(/choice 1 of 5/i)).toBeInTheDocument();
   });
 
   it("shows the model's auditable interpretation and guided ranking", async () => {

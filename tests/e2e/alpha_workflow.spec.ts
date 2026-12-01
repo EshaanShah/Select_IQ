@@ -45,7 +45,7 @@ async function startCull(page: Page, target: number) {
 }
 
 async function analysisOpensComparisons(page: Page) {
-  await expect(page.getByText("Comparison 1 of 5")).toBeVisible({ timeout: analysisTimeout });
+  await expect(page.getByText("Choice 1 of 5")).toBeVisible({ timeout: analysisTimeout });
   await expect(page).toHaveURL(/\/compare$/);
   await expect(steps(page).locator("[aria-current=step]")).toContainText("Make 5 A/B choices");
 }
@@ -58,8 +58,8 @@ async function proposalOnReview(page: Page, version: number) {
 
 async function makeChoices(page: Page) {
   for (let choice = 1; choice <= 5; choice += 1) {
-    await expect(page.getByText(`Comparison ${choice} of 5`)).toBeVisible();
-    await page.getByRole("button", { name: /^Prefer / }).last().click();
+    await expect(page.getByText(`Choice ${choice} of 5`)).toBeVisible();
+    await page.getByRole("button", { name: "Choose right photo" }).click();
   }
   await expect(page).toHaveURL(/\/review$/);
   await expect(page.getByRole("heading", { name: "Your proposal" })).toBeVisible();

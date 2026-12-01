@@ -175,7 +175,7 @@ describe("starting the cull", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "Start cull" }));
 
-    expect(await screen.findByAltText("a.jpg")).toBeInTheDocument();
+    expect(await screen.findByAltText("Left photo")).toBeInTheDocument();
     expect(window.location.pathname).toBe("/compare");
   });
 });
@@ -256,7 +256,7 @@ describe("while the gallery is analyzed", () => {
 
     render(<App />);
 
-    expect(await screen.findByAltText("a.jpg", {}, { timeout: 4000 })).toBeInTheDocument();
+    expect(await screen.findByAltText("Left photo", {}, { timeout: 4000 })).toBeInTheDocument();
     expect(window.location.pathname).toBe("/compare");
     expect(screen.queryByRole("button", { name: "Start comparisons" })).not.toBeInTheDocument();
   });
@@ -277,7 +277,7 @@ describe("while the gallery is analyzed", () => {
     expect(await screen.findByText("Favor peak action.")).toBeInTheDocument();
     expect(window.location.pathname).toBe("/analysis");
     fireEvent.click(screen.getByRole("button", { name: "Continue to comparisons" }));
-    expect(await screen.findByAltText("a.jpg")).toBeInTheDocument();
+    expect(await screen.findByAltText("Left photo")).toBeInTheDocument();
   });
 });
 
@@ -296,7 +296,7 @@ describe("after the last comparison", () => {
 
     render(<App />);
 
-    expect(await screen.findByText("Comparison 3 of 5")).toBeInTheDocument();
+    expect(await screen.findByText("Choice 3 of 5")).toBeInTheDocument();
     expect(screen.getByText("AI guidance ready")).toBeInTheDocument();
   });
 
@@ -316,7 +316,7 @@ describe("after the last comparison", () => {
 
     expect(await screen.findByText("Using basic relevance")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Retry AI reading" })).toBeInTheDocument();
-    expect(screen.getByText("Comparison 3 of 5")).toBeInTheDocument();
+    expect(screen.getByText("Choice 3 of 5")).toBeInTheDocument();
   });
 
   it("opens the review with a proposal made automatically", async () => {
@@ -339,7 +339,7 @@ describe("after the last comparison", () => {
     );
     render(<App />);
 
-    fireEvent.click(await screen.findByRole("button", { name: "Prefer a.jpg" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Choose left photo" }));
 
     await waitFor(() => expect(window.location.pathname).toBe("/review"));
     expect(await screen.findByText("5 of 5 selected")).toBeInTheDocument();

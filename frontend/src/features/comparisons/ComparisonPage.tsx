@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import { withVisitor } from "../../shared/api/client";
 
@@ -39,6 +39,9 @@ export function ComparisonPage({ projectId, onProgress }: ComparisonPageProps) {
   }, [comparison, onProgress]);
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [announcement, setAnnouncement] = useState("");
+  const swipeStart = useRef<number | null>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -54,9 +57,11 @@ export function ComparisonPage({ projectId, onProgress }: ComparisonPageProps) {
     };
   }, [projectId]);
 
-  async function choose(winnerId: string) {
+  async function choose(winnerId: string, side?: "Left" | "Right") {
     if (saving || !comparison?.photoA || !comparison.photoB) return;
     setSaving(true);
+    setSelectedId(winnerId);
+    setAnnouncement(`${side ?? (winnerId === comparison.photoA.photoId ? "Left" : "Right")} photo selected`);
     setError(null);
     try {
       await request(`/projects/${projectId}/comparisons`, {
@@ -69,8 +74,10 @@ export function ComparisonPage({ projectId, onProgress }: ComparisonPageProps) {
         }),
       });
       setComparison(await loadNext(projectId));
+      setSelectedId(null);
     } catch (reason) {
       setError(errorMessage(reason, "The choice could not be saved."));
+      setSelectedId(null);
     } finally {
       setSaving(false);
     }
@@ -79,8 +86,8 @@ export function ComparisonPage({ projectId, onProgress }: ComparisonPageProps) {
   useEffect(() => {
     if (!comparison?.photoA || !comparison.photoB || saving) return;
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "ArrowLeft") void choose(comparison.photoA!.photoId);
-      if (event.key === "ArrowRight") void choose(comparison.photoB!.photoId);
+      if (event.key === "ArrowLeft") void choose(comparison.photoA!.photoId, "Left");
+      if (event.key === "ArrowRight") void choose(comparison.photoB!.photoId, "Right");
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
@@ -100,25 +107,57 @@ export function ComparisonPage({ projectId, onProgress }: ComparisonPageProps) {
     <section className="comparison-card" aria-labelledby="comparison-title">
       <p className="section-kicker">04 · Refine</p>
       <h2 id="comparison-title">Choose the stronger photograph</h2>
-      {comparison && <p>Comparison {comparison.sequence} of {comparison.budget}</p>}
-      <p className="comparison-hint">Use the buttons or press ← for the left image and → for the right image.</p>
+      {comparison && (
+        <>
+          <p>Choice {comparison.sequence} of {comparison.budget}</p>
+          <ol className="comparison-progress" aria-label="Comparison progress">
+            {Array.from({ length: comparison.budget }, (_, index) => {
+              const step = index + 1;
+              const state = step < comparison.sequence ? "complete" : step === comparison.sequence ? "current" : "upcoming";
+              return <li key={step} className={state} aria-label={`Choice ${step}: ${state}`} />;
+            })}
+          </ol>
+        </>
+      )}
+      <p className="comparison-hint">Tap a photo, swipe toward it, or use the left and right arrow keys.</p>
       {error && <p className="error" role="alert">{error}</p>}
+      <p className="sr-only" role="status" aria-live="polite">{announcement}</p>
       {comparison?.photoA && comparison.photoB && (
-        <div className="comparison-grid">
-          {[comparison.photoA, comparison.photoB].map((photo) => (
-            <article key={photo.photoId}>
+        <div
+          className="comparison-grid"
+          role="group"
+          aria-labelledby="comparison-title"
+          onPointerDown={(event) => {
+            swipeStart.current = Number.isFinite(event.clientX) ? event.clientX : null;
+          }}
+          onPointerUp={(event) => {
+            if (swipeStart.current === null || saving) return;
+            const distance = event.clientX - swipeStart.current;
+            swipeStart.current = null;
+            if (Math.abs(distance) < 72) return;
+            if (distance > 0) void choose(comparison.photoA!.photoId, "Left");
+            else void choose(comparison.photoB!.photoId, "Right");
+          }}
+        >
+          {([
+            { photo: comparison.photoA, side: "Left" as const },
+            { photo: comparison.photoB, side: "Right" as const },
+          ]).map(({ photo, side }) => (
+            <button
+              className={`comparison-choice${selectedId === photo.photoId ? " selected" : ""}`}
+              key={photo.photoId}
+              type="button"
+              disabled={saving}
+              onClick={() => choose(photo.photoId, side)}
+              aria-label={`Choose ${side.toLowerCase()} photo`}
+            >
               <img
                 src={`${apiBaseUrl}${photo.imageUrl}`}
-                alt={photo.originalFilename}
+                alt={`${side} photo`}
+                draggable={false}
               />
-              <button
-                type="button"
-                disabled={saving}
-                onClick={() => choose(photo.photoId)}
-              >
-                Prefer {photo.originalFilename}
-              </button>
-            </article>
+              <span>{side}</span>
+            </button>
           ))}
         </div>
       )}
