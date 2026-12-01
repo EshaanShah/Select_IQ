@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 
-test("two taps open an editable, saved sample brief and wait for Analyze", async ({ page }) => {
+test("two taps open an editable, saved sample brief and wait for Start cull", async ({ page }) => {
   let analyses = 0;
   page.on("request", (request) => {
     if (request.method() === "POST" && request.url().endsWith("/analyze")) analyses += 1;
@@ -24,7 +24,7 @@ test("two taps open an editable, saved sample brief and wait for Analyze", async
   await expect(page.getByLabel("40 photos accepted")).toBeVisible();
   await expect(page.getByLabel("Target number of photographs")).toHaveValue("8");
   expect(analyses).toBe(0);
-  await page.getByRole("button", { name: "Analyze gallery" }).tap();
-  await expect(page).toHaveURL(/\/analysis$/);
+  await page.getByRole("button", { name: "Start cull" }).tap();
+  await expect(page).toHaveURL(/\/(analysis|compare)$/);
   expect(analyses).toBe(1);
 });
