@@ -9,6 +9,7 @@ import type {
   PromptTargetResult,
   Proposal,
   SatisfactionFeedback,
+  SampleGallery,
 } from "../types";
 
 const apiBaseUrl = import.meta.env.VITE_SELECTIQ_API_URL ?? "http://localhost:8000";
@@ -57,6 +58,16 @@ export async function apiRequest<T>(path: string, init?: RequestInit): Promise<T
 
 export function createProject(): Promise<ProjectCreated> {
   return apiRequest<ProjectCreated>("/projects", { method: "POST" });
+}
+
+export function listSampleGalleries(): Promise<SampleGallery[]> {
+  return apiRequest<SampleGallery[]>("/sample-galleries");
+}
+
+export function createSampleProject(sampleId: string): Promise<ProjectStatus> {
+  return apiRequest<ProjectStatus>(`/sample-galleries/${encodeURIComponent(sampleId)}/projects`, {
+    method: "POST",
+  });
 }
 
 export function listProjects(): Promise<ProjectSummary[]> {

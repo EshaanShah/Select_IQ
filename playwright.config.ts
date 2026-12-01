@@ -2,6 +2,7 @@ import { defineConfig, devices } from "@playwright/test";
 
 const apiPort = 8765;
 const webPort = 5174;
+const samples = process.env.SELECTIQ_E2E_SAMPLES === "1";
 
 export default defineConfig({
   testDir: "./tests/e2e",
@@ -15,7 +16,14 @@ export default defineConfig({
     acceptDownloads: true,
     trace: "retain-on-failure",
   },
-  projects: [{ name: "chromium", use: { ...devices["Desktop Chrome"] } }],
+  testMatch: samples ? "**/sample_galleries.spec.ts" : undefined,
+  testIgnore: samples ? [] : "**/sample_galleries.spec.ts",
+  projects: samples
+    ? [
+        { name: "mobile-chromium", use: { ...devices["Pixel 7"] } },
+        { name: "mobile-webkit", use: { ...devices["iPhone 13"] } },
+      ]
+    : [{ name: "chromium", use: { ...devices["Desktop Chrome"] } }],
   webServer: [
     {
       command: "scripts/e2e_api.sh",
@@ -27,7 +35,10 @@ export default defineConfig({
     {
       command: `npm --prefix frontend run dev -- --port ${webPort} --strictPort`,
       url: `http://localhost:${webPort}`,
-      env: { VITE_SELECTIQ_API_URL: `http://localhost:${apiPort}` },
+      env: {
+        VITE_SELECTIQ_API_URL: `http://localhost:${apiPort}`,
+        VITE_SELECTIQ_MAX_GALLERY_SIZE: samples ? "200" : "30",
+      },
       reuseExistingServer: false,
       timeout: 120_000,
     },

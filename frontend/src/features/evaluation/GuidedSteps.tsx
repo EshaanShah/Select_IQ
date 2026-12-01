@@ -10,6 +10,8 @@ export type GuidedStepsProps = {
   analysisStatus: AnalysisStatus;
   comparisons: ComparisonProgress | null;
   proposal: ProposalProgress | null;
+  minGallerySize?: number;
+  maxGallerySize?: number;
 };
 
 type Step = {
@@ -28,9 +30,15 @@ export function GuidedSteps({
   analysisStatus,
   comparisons,
   proposal,
+  minGallerySize = alphaMinimum,
+  maxGallerySize = alphaMaximum,
 }: GuidedStepsProps) {
   const steps: Step[] = [
-    { title: "Upload 10–30 JPEGs", done: acceptedCount > 0, doneDetail: uploadDetail(acceptedCount) },
+    {
+      title: `Upload ${minGallerySize}–${maxGallerySize} JPEGs`,
+      done: acceptedCount > 0,
+      doneDetail: uploadDetail(acceptedCount, minGallerySize, maxGallerySize),
+    },
     { title: "Save brief and target", done: savedTarget !== null, doneDetail: `Done: target ${savedTarget}` },
     {
       title: "Run AI analysis",
@@ -97,9 +105,9 @@ export function GuidedSteps({
   );
 }
 
-function uploadDetail(count: number): string {
-  const inRange = count >= alphaMinimum && count <= alphaMaximum;
-  return `Done: ${count} photos${inRange ? "" : ` (${alphaMinimum}–${alphaMaximum} recommended)`}`;
+function uploadDetail(count: number, minimum: number, maximum: number): string {
+  const inRange = count >= minimum && count <= maximum;
+  return `Done: ${count} photos${inRange ? "" : ` (${minimum}–${maximum} recommended)`}`;
 }
 
 function analysisDetail(status: AnalysisStatus): string | undefined {

@@ -5,7 +5,7 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from selectiq.api.dependencies import get_analysis_runner, get_settings
 from selectiq.api.frontend import mount_frontend
-from selectiq.api.routes import comparisons, feedback, projects, recommendations
+from selectiq.api.routes import comparisons, feedback, projects, recommendations, sample_galleries
 from selectiq.api.visitor import VisitorMiddleware
 
 
@@ -32,6 +32,7 @@ def create_app() -> FastAPI:
         expose_headers=["Content-Disposition", "Retry-After"],
     )
     app.include_router(projects.router)
+    app.include_router(sample_galleries.router)
     app.include_router(comparisons.router)
     app.include_router(comparisons.preferences_router)
     app.include_router(recommendations.router)

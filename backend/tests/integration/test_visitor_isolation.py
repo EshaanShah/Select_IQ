@@ -80,7 +80,12 @@ def finished_cull(client: TestClient) -> tuple[str, list[str]]:
     while client.get(f"/projects/{project_id}/status").json()["analysisStatus"] != "completed":
         assert time.monotonic() < deadline, "analysis did not finish"
         time.sleep(0.05)
-    assert client.post(f"/projects/{project_id}/recommendations", json={}).status_code == 201
+    # Feature analysis can finish while the background brief interpretation is still running.
+    while client.get(f"/projects/{project_id}/interpretation").json()["status"] != "completed":
+        assert time.monotonic() < deadline, "interpretation did not finish"
+        time.sleep(0.05)
+    proposal = client.post(f"/projects/{project_id}/recommendations", json={})
+    assert proposal.status_code == 201, proposal.text
     return project_id, photo_ids
 
 
