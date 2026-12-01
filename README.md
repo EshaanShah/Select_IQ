@@ -10,6 +10,7 @@ SelectIQ is a local, AI-assisted photo-culling research prototype. The Alpha lea
 - [Finalized user stories](SelectIQ_User_Stories.md)
 - [Repository structure](ALPHA_REPO_STRUCTURE.md)
 - [Guided Alpha demo and test script](docs/demo/ALPHA_DEMO_GUIDE.md)
+- [Issue-to-test map](docs/evaluation/ISSUE_TEST_MAP.md): which test covers each A-01 to A-10 acceptance criterion and Beta issue, how to run them, and known gaps. Update it as part of finishing an issue.
 
 ## Repository layout
 
@@ -89,6 +90,10 @@ scripts/clear_showcase.sh --yes           # ...and delete them (stop the server 
 - **Privacy notice** on the import screen: photos are stored on the server until the cull is
   deleted, and low-resolution, labeled contact sheets (never originals) are sent to Groq.
 - **Groq key** stays in `.env` on the laptop. It never reaches the browser.
+- **Groq free tier is the event-day choice.** Five simultaneous public-tunnel culls completed
+  successfully in the measured rehearsal. Rate-limit pacing preserves work when the provider
+  asks the app to wait, and the visible basic-relevance fallback keeps the cull usable if Groq
+  is unavailable. Rerun that load test during the #51 dress rehearsal before the showcase.
 - **Works on weak venue Wi-Fi:** the showcase loads OpenCLIP's cached weights without
   contacting Hugging Face (`HF_HUB_OFFLINE=1`). The script stops with instructions if a laptop
   hasn't downloaded them yet. Run it once with internet: `HF_HUB_OFFLINE=0 scripts/serve_public.sh`.

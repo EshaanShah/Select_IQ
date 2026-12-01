@@ -6,11 +6,18 @@ import type { Interpretation } from "../../shared/types";
 type Props = {
   projectId: string;
   target: number | null;
+  /** Show only the live state badge used during the automatic cull flow. */
+  compact?: boolean;
+  /**
+   * B-23c: the gallery analysis is still running. The AI reading runs at its end, so the panel
+   * keeps checking and does not offer to start it by hand.
+   */
+  analysisActive?: boolean;
 };
 
 const pollMs = 1000;
 
-export function InterpretationPanel({ projectId, target }: Props) {
+export function InterpretationPanel({ projectId, target, compact = false, analysisActive = false }: Props) {
   const [interpretation, setInterpretation] = useState<Interpretation | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -25,7 +32,8 @@ export function InterpretationPanel({ projectId, target }: Props) {
           if (cancelled) return;
           setInterpretation(result);
           setError(null);
-          if (result.status === "running") timer = window.setTimeout(load, pollMs);
+          const waiting = result.status === "not_started" && analysisActive;
+          if (result.status === "running" || waiting) timer = window.setTimeout(load, pollMs);
         })
         .catch((reason) => {
           if (!cancelled) {
@@ -38,7 +46,7 @@ export function InterpretationPanel({ projectId, target }: Props) {
       cancelled = true;
       window.clearTimeout(timer);
     };
-  }, [projectId, refresh]);
+  }, [projectId, refresh, analysisActive]);
 
   async function interpret() {
     setBusy(true);
@@ -79,6 +87,52 @@ export function InterpretationPanel({ projectId, target }: Props) {
       ? `${interpretation.model} via ${interpretation.provider}`
       : null;
 
+  if (compact) {
+    const completedSteps = batchesCompleted + batchesFailed;
+    return (
+      <section className={`interpretation-status ${status}`} aria-live="polite" aria-atomic="true">
+        <span className="interpretation-status-dot" aria-hidden="true" />
+        <div>
+          <strong>
+            {status === "completed" && "AI guidance ready"}
+            {status === "partial" && "AI guidance partially available"}
+            {status === "failed" && "Using basic relevance"}
+            {status === "running" && waitSeconds !== null && `Waiting for Groq (about ${waitSeconds} s)`}
+            {status === "running" && waitSeconds === null && "AI is reading the gallery"}
+            {status === "not_started" && "AI reading follows photo analysis"}
+          </strong>
+          {status === "running" && batchesTotal > 0 && (
+            <small>Photo batch {currentBatch} of {batchesTotal}</small>
+          )}
+          {status === "partial" && (
+            <small>{batchesCompleted} of {batchesTotal} photo batches reviewed; basic relevance covers the rest.</small>
+          )}
+          {status === "failed" && <small>AI interpretation unavailable; the cull can continue safely.</small>}
+          {status === "running" && batchesTotal > 0 && (
+            <div
+              className="batch-progress"
+              role="progressbar"
+              aria-label="AI review batches"
+              aria-valuemin={0}
+              aria-valuemax={batchesTotal}
+              aria-valuenow={completedSteps}
+            >
+              <span style={{ width: `${(completedSteps / batchesTotal) * 100}%` }} />
+            </div>
+          )}
+        </div>
+        {status === "partial" && (
+          <button type="button" onClick={interpret} disabled={busy}>
+            Retry failed {batchesFailed === 1 ? "batch" : "batches"}
+          </button>
+        )}
+        {status === "failed" && (
+          <button type="button" onClick={interpret} disabled={busy}>Retry AI reading</button>
+        )}
+      </section>
+    );
+  }
+
   return (
     <section className="interpretation-card" aria-live="polite">
       <div>
@@ -111,7 +165,11 @@ export function InterpretationPanel({ projectId, target }: Props) {
           </>
         )}
         {status === "not_started" && (
-          <p>The generative model has not interpreted this brief yet.</p>
+          <p>
+            {analysisActive
+              ? "The AI reading starts when the photo analysis finishes."
+              : "The generative model has not interpreted this brief yet."}
+          </p>
         )}
         {status === "completed" && (
           <>
@@ -199,7 +257,7 @@ export function InterpretationPanel({ projectId, target }: Props) {
         </button>
       )}
 
-      {(status === "failed" || status === "not_started") && (
+      {(status === "failed" || (status === "not_started" && !analysisActive)) && (
         <button className="submit" type="button" onClick={interpret} disabled={busy}>
           {status === "failed" ? "Retry AI interpretation" : "Interpret brief"}
         </button>

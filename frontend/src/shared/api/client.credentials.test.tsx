@@ -71,7 +71,7 @@ describe("visitor cookie outside the shared client", () => {
       .mockResolvedValueOnce(ok({ winnerId: "a" }))
       .mockResolvedValueOnce(ok({ ...pair, sequence: 2 }));
     render(<ComparisonPage projectId="project-1" />);
-    fireEvent.click(await screen.findByRole("button", { name: /prefer a\.jpg/i }));
+    fireEvent.click(await screen.findByRole("button", { name: /choose left photo/i }));
 
     await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(3));
     for (const [, init] of fetchMock.mock.calls) {

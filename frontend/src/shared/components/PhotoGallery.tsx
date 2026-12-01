@@ -75,8 +75,8 @@ export function PhotoGallery({ projectId, photos, pendingFiles = noPendingFiles,
               <span className="photo-shade" />
               <span className="photo-index">{String(index + 1).padStart(2, "0")}</span>
               <span className="photo-name">{photo.originalFilename}</span>
-              {photo.state === "processing" && <span className="photo-state">Analyzing</span>}
-              {photo.state === "completed" && <span className="photo-state complete">Ready</span>}
+              {photo.state === "processing" && <span className="photo-state">Scanning</span>}
+              {photo.state === "completed" && <span className="photo-state complete">Seen</span>}
               {photo.state === "failed" && <span className="photo-state failed">Needs attention</span>}
             </button>
           </li>

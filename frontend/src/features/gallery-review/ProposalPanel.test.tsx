@@ -15,10 +15,8 @@ describe("ProposalPanel", () => {
   it("generates a proposal of the saved target size in rank order", async () => {
     fetchMock.mockResolvedValueOnce(noProposal()).mockResolvedValueOnce(response(proposalFixture(), 201));
 
+    // B-23c (#58): generated automatically when the review opens, no button press.
     render(<ProposalPanel projectId="project-1" savedTarget={5} />);
-    expect(await screen.findByText("Target: 5 photographs, from your saved brief.")).toBeInTheDocument();
-
-    fireEvent.click(screen.getByRole("button", { name: "Generate proposal" }));
 
     const list = await screen.findByRole("list", { name: "Proposed photographs" });
     const items = within(list).getAllByRole("listitem");
@@ -26,6 +24,7 @@ describe("ProposalPanel", () => {
     expect(items[0]).toHaveTextContent("1");
     expect(items[0]).toHaveTextContent("finish.jpg");
     expect(screen.getByText("5 of 5 selected")).toBeInTheDocument();
+    expect(screen.getByText("Target: 5 photographs, from your saved brief.")).toBeInTheDocument();
 
     const [url, init] = fetchMock.mock.calls[1];
     expect(url).toMatch(/\/projects\/project-1\/recommendations$/);
@@ -38,9 +37,10 @@ describe("ProposalPanel", () => {
     render(<ProposalPanel projectId="project-1" savedTarget={null} />);
 
     expect(
-      await screen.findByText("Save your creative brief and target above to generate a proposal."),
+      await screen.findByText("Write your creative brief and target to get a proposal."),
     ).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Generate proposal" })).toBeDisabled();
+    expect(fetchMock).toHaveBeenCalledTimes(1); // only the lookup; nothing is generated
+    expect(screen.queryByRole("button", { name: /Generate|Update/ })).not.toBeInTheDocument();
   });
 
   it("labels test adapters as not AI", async () => {
@@ -111,7 +111,7 @@ describe("ProposalPanel", () => {
     fetchMock.mockResolvedValueOnce(response(proposalFixture()));
     render(<ProposalPanel projectId="project-1" savedTarget={7} />);
     expect(
-      await screen.findByText("Your saved target is now 7. Generate again to update this proposal."),
+      await screen.findByText("Your saved target is now 7. Update the proposal to match it."),
     ).toBeInTheDocument();
   });
 
@@ -120,9 +120,6 @@ describe("ProposalPanel", () => {
       .mockResolvedValueOnce(noProposal())
       .mockResolvedValueOnce(response({ detail: "Analyze the gallery before generating a proposal." }, 422));
     render(<ProposalPanel projectId="project-1" savedTarget={5} />);
-    await screen.findByText("Target: 5 photographs, from your saved brief.");
-
-    fireEvent.click(screen.getByRole("button", { name: "Generate proposal" }));
 
     expect(await screen.findByRole("alert")).toHaveTextContent("Analyze the gallery before generating a proposal.");
     expect(screen.queryByRole("list", { name: "Proposed photographs" })).not.toBeInTheDocument();
