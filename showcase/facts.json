@@ -8,8 +8,9 @@
     "unit": 187,
     "contract": 67,
     "integration": 212,
-    "frontend": 104,
-    "e2e": 19,
-    "coverage": 94
+    "frontend": 125,
+    "e2e": 22,
+    "coverage": 94,
+    "frontendCoverage": 94
   }
 }

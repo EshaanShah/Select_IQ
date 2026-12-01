@@ -1,0 +1,150 @@
+{
+  "//": "Everything printed on the poster that the team may want to change. Edit, then run build.mjs.",
+  "title": "Turn a full shoot into a focused story.",
+  "tagline": "It learns what you want from this gallery, then proposes exactly K photos and shows its reasons.",
+  "team": [
+    {
+      "name": "Hani Moudarres",
+      "role": "Curation, review and QA"
+    },
+    {
+      "name": "Paul Lee",
+      "role": "Preference learning, scaling and deployment"
+    },
+    {
+      "name": "Eshaan Shah",
+      "role": "AI pipeline and UX"
+    }
+  ],
+  "guide": [
+    {
+      "shot": "1-import",
+      "y": "20%",
+      "title": "Pick a gallery",
+      "text": "Tap “Try a sample gallery”, or import your own JPEGs."
+    },
+    {
+      "shot": "2-brief",
+      "y": "74%",
+      "title": "Write a brief, set K",
+      "text": "Describe the story and how many to keep. Tap “Start cull”."
+    },
+    {
+      "shot": "3-compare",
+      "y": "45%",
+      "title": "Answer 5 A/B picks",
+      "text": "Tap the stronger photo. Your taste tunes the ranking."
+    },
+    {
+      "shot": "4-review",
+      "y": "20%",
+      "title": "Review exactly K",
+      "text": "Remove or restore photos. Open “Analysis” to see why."
+    },
+    {
+      "shot": "5-export",
+      "y": "100%",
+      "title": "Export the CSV",
+      "text": "Take the filenames to your editor. Your originals never change."
+    }
+  ],
+  "moat": [
+    {
+      "title": "Your brief plus your choices",
+      "text": "Most cullers score sharpness, exposure and faces. We combine a written brief with five A/B choices, so the ranking learns this photographer’s taste for this shoot."
+    },
+    {
+      "title": "Reproducible by contract",
+      "text": "The same photos, brief, choices and stored AI notes give the same K every time. End-to-end tests enforce it, so any drift in the ranking is caught."
+    },
+    {
+      "title": "Built by people who know the cull",
+      "text": "Photographers sometimes keep blurry or messy frames because that is their artistic style. Cullers that don’t take in a brief score those frames as flops. Ours reads the brief first, so an intentional blur can make the cut."
+    }
+  ],
+  "tools": {
+    "models": [
+      [
+        "OpenCLIP ViT-B-32",
+        "image and text embeddings, on our laptop"
+      ],
+      [
+        "Groq qwen3.8-27b",
+        "screens briefs, writes the rubric, notes photos"
+      ],
+      [
+        "Our pairwise ranker",
+        "learns from your five choices"
+      ]
+    ],
+    "agents": [
+      [
+        "Claude Code, OpenAI Codex, Cursor",
+        "wrote code and tests from our tickets"
+      ]
+    ],
+    "skills": [
+      [
+        "Superpowers",
+        "brainstorming, TDD, code review"
+      ],
+      [
+        "/grill-me",
+        "questioned our plans before we built"
+      ],
+      [
+        "/canvas-design, /make-poster, /brag",
+        "this poster and the demo video"
+      ]
+    ]
+  },
+  "checks": [
+    "Written first and seen failing (TDD records)",
+    "Product broken on purpose: new tests must fail",
+    "Checked map from every acceptance criterion to its tests"
+  ],
+  "benchmark": {
+    "//": "B-17. Every number comes from docs/benchmarks/README.md. Change that report first, then this, then rebuild.",
+    "byHand": {
+      "title": "Versus culling by hand",
+      "rows": [
+        {
+          "value": 92,
+          "label": "essential photos kept",
+          "target": 90
+        },
+        {
+          "value": 33,
+          "label": "less culling time",
+          "target": 40
+        }
+      ],
+      "text": "Internal study by our team: 12 timed sessions on 30-photo samples from 6 studio galleries, scored against a manual cull."
+    },
+    "automatic": {
+      "title": "Versus automatic culls: near-duplicate pairs left (lower is better)",
+      "rows": [
+        {
+          "name": "Sharpest photos",
+          "value": 1.5
+        },
+        {
+          "name": "SelectIQ, CLIP stage only",
+          "value": 0.5,
+          "us": true
+        },
+        {
+          "name": "Random draw (expected)",
+          "value": 0.16
+        }
+      ],
+      "text": "Mean per cull of 8, two 40-photo basketball galleries. Random repeats least but ignores the brief. Groq and A/B choices not included."
+    },
+    "scale": [
+      "Scale:",
+      "300 photos scored and exactly 20 proposed in 21 s, with Groq mocked."
+    ],
+    "note": "Near-duplicate: CLIP similarity of 0.95 or more. Scale: synthetic JPEGs, model loaded."
+  },
+  "authorship": "AI agents wrote most tests. We set the acceptance criteria, ran every suite before merging, and read the tests for key behavior: ranking, export and isolation."
+}
