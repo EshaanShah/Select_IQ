@@ -71,6 +71,17 @@ export function App() {
   const [photos, setPhotos] = useState<AcceptedPhoto[]>([]);
   const [activePath, setActivePath] = useState(() => normalizePath(window.location.pathname));
 
+  const automaticStatus =
+    ["queued", "running"].includes(analysisStatus)
+      ? `Analyzing the gallery. ${analysisCompleted} of ${acceptedCount} photographs complete.`
+      : activePath === "/compare"
+        ? "Analysis complete. Comparisons are ready."
+        : activePath === "/review"
+          ? proposal
+            ? "Proposal ready for review."
+            : "Comparisons complete. Preparing the proposal."
+          : "";
+
   const goTo = useCallback((path: string) => {
     const next = normalizePath(path);
     if (window.location.pathname !== next) window.history.pushState({}, "", next);
@@ -103,7 +114,7 @@ export function App() {
     setAnalysisModel(status.analysisModel ?? null);
     setPhotos(status.photos ?? []);
     if (window.location.pathname === "/") {
-      if (status.analysisStatus === "completed") goTo("/analysis");
+      if (["completed", "queued", "running"].includes(status.analysisStatus ?? "")) goTo("/analysis");
       else if (status.acceptedCount > 0) goTo("/direction");
     }
   }
@@ -117,6 +128,19 @@ export function App() {
   useEffect(() => {
     if (!projectId && activePath !== "/") goTo("/");
   }, [activePath, projectId]);
+
+  // B-23c: when an analysis the visitor is watching finishes, move on to the comparisons.
+  // A cull reopened after it finished stays on the AI reading until the visitor continues.
+  const previousAnalysisStatus = useRef<AnalysisStatus>(analysisStatus);
+  useEffect(() => {
+    const previous = previousAnalysisStatus.current;
+    previousAnalysisStatus.current = analysisStatus;
+    const wasRunning = previous === "queued" || previous === "running";
+    if (wasRunning && analysisStatus === "completed" && activePath === "/analysis") {
+      setComparisonsStarted(true);
+      goTo("/compare");
+    }
+  }, [analysisStatus, activePath, goTo]);
 
   useEffect(() => {
     if (!projectId || analysisStatus !== "completed" || comparisonsStarted) return;
@@ -277,9 +301,24 @@ export function App() {
       setPrompt(result.prompt);
       setTarget(result.target.toString());
       setBriefSaved(true);
-      setAnalysisStatus("idle");
     } catch (reason) {
       setBriefError(reason instanceof Error ? reason.message : "The brief could not be saved.");
+      setBriefBusy(false);
+      return;
+    }
+    // B-23c: starting the cull also starts the analysis; no separate button.
+    try {
+      const started = await startAnalysis(projectId);
+      setAnalysisStatus(started.analysisStatus);
+      if (started.analysisStatus === "completed") {
+        applyStatus(await getProjectStatus(projectId));
+        setComparisonsStarted(true);
+        goTo("/compare");
+      } else {
+        goTo("/analysis");
+      }
+    } catch (reason) {
+      setBriefError(reason instanceof Error ? reason.message : "The analysis could not be started.");
     } finally {
       setBriefBusy(false);
     }
@@ -374,6 +413,11 @@ export function App() {
 
   return (
     <main className="shell">
+      {automaticStatus && (
+        <p className="sr-only" role="status" aria-live="polite" aria-atomic="true">
+          {automaticStatus}
+        </p>
+      )}
       <header className={activePath === "/" ? "hero" : "hero workspace-hero"}>
         <div className="topbar">
           <div className="brand-lockup">
@@ -564,7 +608,7 @@ export function App() {
               <p>
                 {belowMinimum
                   ? `Add ${minGallerySize - acceptedCount} more to reach the ${minGallerySize}-photo minimum.`
-                  : "Add more photographs or save the creative brief below."}
+                  : "Add more photographs, or describe your story below and start the cull."}
               </p>
             </div>
           </section>}
@@ -625,9 +669,8 @@ export function App() {
               onClick={submitPromptAndTarget}
               disabled={briefBusy || belowMinimum}
             >
-              {briefBusy ? "Checking brief…" : "Save brief and target"}
+              {briefBusy ? "Starting…" : "Start cull"}
             </button>
-            {briefSaved && <p className="success">Brief and target saved.</p>}
             {briefError && <p className="error" role="alert">{briefError}</p>}
           </section><aside className="visual-rail"><p className="section-kicker">Your contact sheet</p><PhotoGallery projectId={projectId} photos={photos} compact /></aside></div>}
 
@@ -636,11 +679,7 @@ export function App() {
               <p className="section-kicker">03 · Analyze</p>
               <h2>AI feature analysis</h2>
               {analysisStatus === "idle" && (
-                <p>
-                  {briefSaved
-                    ? "Generate image and prompt embeddings before continuing."
-                    : "Save the creative brief before starting analysis."}
-                </p>
+                <p>Analysis starts when you start the cull.</p>
               )}
               {["queued", "running"].includes(analysisStatus) && (
                 <p>{analysisCompleted} of {acceptedCount} photographs analyzed…</p>
@@ -658,19 +697,16 @@ export function App() {
                 </p>
               )}
             </div>
-            {analysisStatus !== "completed" &&
-              !["queued", "running"].includes(analysisStatus) && (
-                <button
-                  className="submit"
-                  type="button"
-                  onClick={analyzeGallery}
-                  disabled={busy || !briefSaved}
-                >
-                  {["partial_failure", "failed"].includes(analysisStatus)
-                    ? "Retry analysis"
-                    : "Analyze gallery"}
-                </button>
-              )}
+            {["partial_failure", "failed"].includes(analysisStatus) && (
+              <button
+                className="submit"
+                type="button"
+                onClick={analyzeGallery}
+                disabled={busy || !briefSaved}
+              >
+                Retry analysis
+              </button>
+            )}
             {analysisFailures.length > 0 && (
               <ul className="analysis-failures">
                 {analysisFailures.map((failure) => (
@@ -683,10 +719,22 @@ export function App() {
             )}
           </section>}
 
+          {projectId && activePath === "/analysis" && ["queued", "running"].includes(analysisStatus) && (
+            <section className="analysis-visual" aria-label="Live photo analysis">
+              <PhotoGallery projectId={projectId} photos={photos} compact />
+              <InterpretationPanel
+                projectId={projectId}
+                target={Number(target) || null}
+                compact
+                analysisActive
+              />
+            </section>
+          )}
+
           {projectId && analysisStatus === "completed" && (
             <>
               {activePath === "/analysis" && <InterpretationPanel projectId={projectId} target={Number(target) || null} />}
-              {activePath === "/analysis" && !comparisonsStarted ? (
+              {activePath === "/analysis" ? (
                 <section className="analysis-card">
                   <p className="section-kicker">04 · Refine</p>
                   <h2>Pairwise feedback</h2>
@@ -696,20 +744,24 @@ export function App() {
                     type="button"
                     onClick={() => { setComparisonsStarted(true); goTo("/compare"); }}
                   >
-                    Start comparisons
+                    Continue to comparisons
                   </button>
                 </section>
               ) : activePath === "/compare" ? (
-                <ComparisonPage
-                  projectId={projectId}
-                  onProgress={handleComparisonProgress}
-                />
+                <>
+                  <InterpretationPanel projectId={projectId} target={Number(target) || null} compact />
+                  <ComparisonPage
+                    projectId={projectId}
+                    onProgress={handleComparisonProgress}
+                  />
+                </>
               ) : null}
-              {savedTarget !== null && ["/analysis", "/review", "/export"].includes(activePath) && (
+              {savedTarget !== null && ["/review", "/export"].includes(activePath) && (
                 <ProposalPanel
                   projectId={projectId}
                   savedTarget={savedTarget}
                   onProposal={setProposal}
+                  comparisonsCompleted={comparisonProgress?.completed}
                 />
               )}
               {activePath === "/export" && proposal && (

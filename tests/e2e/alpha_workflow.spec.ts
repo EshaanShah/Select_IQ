@@ -22,7 +22,7 @@ function proposalGrid(page: Page) {
 }
 
 function selectionCount(page: Page, text: string) {
-  return page.getByRole("region", { name: "Generate a proposal" }).getByText(text);
+  return page.getByRole("region", { name: "Your proposal" }).getByText(text);
 }
 
 function steps(page: Page) {
@@ -35,33 +35,34 @@ async function uploadGallery(page: Page, files: string[]) {
   await page.getByRole("button", { name: "Import selected photographs" }).click();
 }
 
-async function saveBrief(page: Page, target: number) {
+// B-23c (#58): one "Start cull" saves the brief and starts the analysis; when the analysis
+// (with the AI reading) finishes, the comparisons open on their own.
+async function startCull(page: Page, target: number) {
   await page.getByLabel("Creative brief").fill(brief);
   await page.getByLabel("Target number of photographs").fill(String(target));
-  await page.getByRole("button", { name: "Save brief and target" }).click();
-  await expect(page.getByText("Brief and target saved.")).toBeVisible();
+  await page.getByRole("button", { name: "Start cull" }).click();
+  await expect(page).toHaveURL(/\/analysis$/);
 }
 
-async function analyze(page: Page) {
-  await page.getByRole("button", { name: "Analyze gallery" }).click();
-  await expect(page.getByText(/^Interpreted by /)).toBeVisible({ timeout: analysisTimeout });
+async function analysisOpensComparisons(page: Page) {
+  await expect(page.getByText("Comparison 1 of 5")).toBeVisible({ timeout: analysisTimeout });
+  await expect(page).toHaveURL(/\/compare$/);
   await expect(steps(page).locator("[aria-current=step]")).toContainText("Make 5 A/B choices");
 }
 
-async function generate(page: Page, version: number) {
-  await page.getByRole("button", { name: "Generate proposal" }).click();
+// The proposal is made automatically whenever the review opens.
+async function proposalOnReview(page: Page, version: number) {
   await expect(page.getByText(`Proposal version ${version}`)).toBeVisible();
   return proposalGrid(page).locator(".filename").allTextContents();
 }
 
 async function makeChoices(page: Page) {
-  await page.getByRole("button", { name: "Start comparisons" }).click();
   for (let choice = 1; choice <= 5; choice += 1) {
     await expect(page.getByText(`Comparison ${choice} of 5`)).toBeVisible();
     await page.getByRole("button", { name: /^Prefer / }).last().click();
   }
   await expect(page).toHaveURL(/\/review$/);
-  await expect(page.getByRole("heading", { name: "Generate a proposal" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Your proposal" })).toBeVisible();
   await expect(steps(page)).toContainText("Done: 5 of 5 choices");
 }
 
@@ -69,12 +70,16 @@ async function runDemo(page: Page): Promise<DemoResult> {
   const gallery = demoGallery();
   await uploadGallery(page, gallery.valid);
   await expect(page.getByLabel(`${gallery.valid.length} photos accepted`)).toBeVisible();
-  await saveBrief(page, 5);
-  await analyze(page);
+  await startCull(page, 5);
+  await analysisOpensComparisons(page);
 
-  const beforeChoices = await generate(page, 1);
+  // Peek at the review before choosing: a proposal from the brief alone (version 1). After
+  // the 5 choices, the review remakes it with them (version 2), so the choices must count.
+  await page.getByRole("button", { name: /05\s*Review/ }).click();
+  const beforeChoices = await proposalOnReview(page, 1);
+  await page.getByRole("button", { name: /04\s*Compare/ }).click();
   await makeChoices(page);
-  const proposed = await generate(page, 2);
+  const proposed = await proposalOnReview(page, 2);
   await expect(selectionCount(page, "5 of 5 selected")).toBeVisible();
   await expect(page.getByRole("note")).toContainText("Based on 5 saved choices");
 
@@ -139,16 +144,18 @@ test.describe("SelectIQ Alpha guided demo", () => {
 
     await page.getByLabel("Creative brief").fill(brief);
     await page.getByLabel("Target number of photographs").fill("50");
-    await page.getByRole("button", { name: "Save brief and target" }).click();
+    await page.getByRole("button", { name: "Start cull" }).click();
     await expect(page.getByRole("alert")).toContainText("cannot exceed the 10 accepted photos");
+    await expect(page).toHaveURL(/\/direction$/);
 
-    await saveBrief(page, 3);
+    await startCull(page, 3);
+    await analysisOpensComparisons(page);
     await page.route("**/recommendations", (route) => route.abort("connectionrefused"));
-    await analyze(page);
+    await page.getByRole("button", { name: /05\s*Review/ }).click();
     await expect(page.getByRole("alert")).toContainText("cannot reach its local API");
 
     await page.unroute("**/recommendations");
-    await page.getByRole("button", { name: "Generate proposal" }).click();
+    await page.getByRole("button", { name: "Try again" }).click();
     await expect(selectionCount(page, "3 of 3 selected")).toBeVisible();
     await expect(page.getByRole("alert")).toHaveCount(0);
   });
@@ -229,7 +236,7 @@ test.describe("SelectIQ Alpha guided demo", () => {
     await uploadGallery(page, gallery.valid.slice(0, 9));
     await expect(page.getByLabel("9 photos accepted")).toBeVisible();
     await expect(page.getByText(/Add at least 1 more photograph to continue/)).toBeVisible();
-    await expect(page.getByRole("button", { name: "Save brief and target" })).toBeDisabled();
+    await expect(page.getByRole("button", { name: "Start cull" })).toBeDisabled();
 
     const opener = page.getByRole("button", { name: /^Open / }).first();
     await opener.click();
@@ -245,9 +252,9 @@ test.describe("SelectIQ Alpha guided demo", () => {
 
     await page.getByLabel("Creative brief").fill(brief);
     await page.getByLabel("Target number of photographs").fill("10");
-    await page.getByRole("button", { name: "Save brief and target" }).click();
+    await page.getByRole("button", { name: "Start cull" }).click();
     await expect(page.getByRole("alert")).toContainText("smaller than the 10 accepted photos");
-    await saveBrief(page, 9);
+    await startCull(page, 9);
   });
 });
 

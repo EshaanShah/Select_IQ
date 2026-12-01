@@ -35,7 +35,7 @@ async function renderRestored(overrides: Record<string, unknown> = {}) {
 function fillBrief(brief: string, target: string) {
   fireEvent.change(screen.getByLabelText("Creative brief"), { target: { value: brief } });
   fireEvent.change(screen.getByLabelText("Target number of photographs"), { target: { value: target } });
-  fireEvent.click(screen.getByRole("button", { name: "Save brief and target" }));
+  fireEvent.click(screen.getByRole("button", { name: "Start cull" }));
 }
 
 async function openRecentCulls(projects: unknown[]) {
@@ -105,7 +105,7 @@ describe("red-team fixes", () => {
     await renderRestored({ acceptedCount: 7, remainingCapacity: 23 });
 
     expect(screen.getByText(/Add at least 3 more photographs to continue/)).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Save brief and target" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Start cull" })).toBeDisabled();
   });
 
   it("rejects a target that keeps every photo", async () => {

@@ -287,6 +287,51 @@ h3 { color: var(--text); }
 .photo-state.complete { background: rgb(94 234 212 / 90%); color: #03231f; }
 .photo-state.failed { background: rgb(251 113 133 / 90%); color: #2d050c; }
 .photo-tile.failed img { filter: grayscale(0.7); }
+.photo-tile.processing img { filter: brightness(0.62) saturate(0.75); }
+.photo-tile.processing button::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(105deg, transparent 30%, rgb(201 181 255 / 32%) 48%, transparent 66%);
+  transform: translateX(-100%);
+  animation: photo-scan 1.35s ease-in-out infinite;
+  pointer-events: none;
+}
+@keyframes photo-scan { to { transform: translateX(100%); } }
+
+.analysis-visual { position: relative; margin-bottom: 20px; }
+.analysis-visual .photo-gallery { margin-bottom: 0; }
+.interpretation-status {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 12px 0 20px;
+  padding: 10px 12px;
+  border: 1px solid var(--line-strong);
+  border-radius: 12px;
+  background: rgb(7 10 15 / 88%);
+  color: var(--text);
+}
+.analysis-visual .interpretation-status {
+  position: absolute;
+  z-index: 3;
+  right: 12px;
+  bottom: 12px;
+  max-width: min(440px, calc(100% - 24px));
+  margin: 0;
+  box-shadow: var(--shadow);
+  backdrop-filter: blur(14px);
+}
+.interpretation-status > div { display: grid; min-width: 0; flex: 1; gap: 2px; }
+.interpretation-status strong { font-size: 0.82rem; }
+.interpretation-status small { color: var(--muted); font-size: 0.72rem; line-height: 1.35; }
+.interpretation-status .batch-progress { width: 100%; margin: 6px 0 0; }
+.interpretation-status-dot { width: 9px; height: 9px; flex: 0 0 auto; border-radius: 50%; background: var(--accent); box-shadow: 0 0 0 4px rgb(201 181 255 / 12%); }
+.interpretation-status.completed .interpretation-status-dot { background: var(--teal); }
+.interpretation-status.partial .interpretation-status-dot,
+.interpretation-status.failed .interpretation-status-dot { background: var(--warning); }
+.interpretation-status button { padding: 7px 9px; border: 1px solid var(--line-strong); border-radius: 8px; background: var(--surface-soft); color: var(--text); cursor: pointer; font-size: 0.72rem; font-weight: 750; }
+.sr-only { position: absolute !important; width: 1px !important; height: 1px !important; overflow: hidden !important; clip: rect(0, 0, 0, 0) !important; white-space: nowrap !important; clip-path: inset(50%) !important; }
 .gallery-empty { display: grid; place-items: center; min-height: 250px; margin: 24px 0; padding: 38px; border: 1px dashed var(--line-strong); border-radius: 18px; background: radial-gradient(circle at 50% 0%, rgb(139 92 246 / 10%), transparent 70%); text-align: center; }
 .gallery-empty > span { color: var(--accent); font-size: 2.4rem; }
 .gallery-empty strong { margin-top: 12px; color: var(--text); }
