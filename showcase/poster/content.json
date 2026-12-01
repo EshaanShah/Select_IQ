@@ -1,0 +1,57 @@
+{
+  "//": "Everything printed on the poster that the team may want to change. Edit, then run build.mjs.",
+  "title": "Turn a full shoot into a focused story.",
+  "tagline": "SelectIQ learns what you want from this gallery, then proposes exactly the number of photos you asked for, and shows its reasons.",
+  "team": [
+    { "name": "Hani Moudarres", "role": "Curation, review and QA" },
+    { "name": "Paul Lee", "role": "Preference learning, scaling and deployment" },
+    { "name": "Eshaan Shah", "role": "AI pipeline and UX" }
+  ],
+  "guide": [
+    { "shot": "1-import", "y": "18%", "title": "Pick a gallery", "text": "Import 10 or more JPEGs, or tap “Try a sample gallery”." },
+    { "shot": "2-brief", "y": "45%", "title": "Write a brief, set K", "text": "Say what the story is. Choose how many photos to keep." },
+    { "shot": "3-compare", "y": "40%", "title": "Answer 5 A/B picks", "text": "Tap the stronger photo. Your taste tunes the ranking." },
+    { "shot": "4b-reasons", "y": "14%", "title": "See why", "text": "Read the AI’s notes, and the reason behind each rank." },
+    { "shot": "4-review", "y": "12%", "title": "Review exactly K", "text": "Remove or restore any photo. A label says which AI ran." },
+    { "shot": "5-export", "y": "100%", "title": "Export the CSV", "text": "Take the filenames to your editor." }
+  ],
+  "moat": [
+    { "title": "It learns this project, not “good photos”", "text": "Most cullers score sharpness, exposure and faces. We start from your brief, then five A/B choices tune the ranking to your taste." },
+    { "title": "The AI advises. It never picks", "text": "Groq’s notes nudge a score by at most ±0.05. Ranking runs on our machine, and a photo that loses a pair can still win." },
+    { "title": "Same evidence, same cull", "text": "The same photos, brief, choices and stored AI notes give the same K photos every time, and end-to-end tests enforce it." }
+  ],
+  "tools": {
+    "product": [
+      ["OpenCLIP ViT-B-32", "local image and text embeddings"],
+      ["Groq qwen/qwen3.8-27b", "screens briefs, writes the rubric, reviews contact sheets"],
+      ["Pairwise ranker", "our own model, trained on your five choices"]
+    ],
+    "build": [
+      ["Claude Code", "agent with skills for planning, TDD, debugging and review"],
+      ["OpenAI Codex", "agent for the gallery import, UI overhaul and samples"],
+      ["Cursor", "AI-assisted editing"]
+    ]
+  },
+  "checks": [
+    "Tests first: seen failing, then passing (TDD records)",
+    "Product broken on purpose, to prove the new tests fail",
+    "Red-team report answered with fixes and tests",
+    "A checked map from every acceptance criterion to its tests"
+  ],
+  "benchmark": {
+    "//": "B-17 swap-in. Fill `systems` (and `note`), then rebuild. While it is empty the poster prints `interim`.",
+    "systems": [],
+    "example": [{ "name": "Full SelectIQ", "precision": 0.0, "duplicates": 0, "minutes": 0.0 }],
+    "note": "",
+    "interim": {
+      "rows": [
+        ["37", "0.9 s", "3"],
+        ["100", "2.3 s", "5"],
+        ["300", "6.6 s", "11"]
+      ],
+      "live": "Live run with real Groq, free tier: all 100 photos scored, exactly K returned, 3.9 min.",
+      "load": "5 phones at once through the public link: 5 of 5 culls finished, slowest 238 s.",
+      "note": "Embedding: Apple Silicon, synthetic JPEGs. Request counts at 30 photos per request; 300 was run with Groq mocked. Selection quality against other tools: not measured yet."
+    }
+  }
+}
