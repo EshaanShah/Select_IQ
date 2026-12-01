@@ -47,6 +47,13 @@ class Settings(BaseSettings):
     cors_origins: str = "http://localhost:5173,http://127.0.0.1:5173"
     # B-13: mark the visitor cookie Secure. Turn on whenever the app is served over HTTPS.
     visitor_cookie_secure: bool = False
+    # B-15: serve this production frontend build (frontend/dist) from the API itself, so a
+    # public tunnel needs one hostname and the visitor cookie stays first-party.
+    frontend_dist: Path | None = None
+    # B-15: per-visitor allowances on a shared public server; 0 turns a limit off. AI requests
+    # are the endpoints that may call Groq: saving a brief, analysis, and a retried interpretation.
+    visitor_projects_per_hour: int = Field(default=0, ge=0)
+    visitor_ai_requests_per_hour: int = Field(default=0, ge=0)
 
     @model_validator(mode="after")
     def _gallery_limits_are_consistent(self) -> "Settings":
@@ -58,6 +65,11 @@ class Settings(BaseSettings):
         if self.min_gallery_size > self.max_gallery_size:
             raise ValueError(
                 "SELECTIQ_MIN_GALLERY_SIZE cannot exceed SELECTIQ_MAX_GALLERY_SIZE."
+            )
+        if self.frontend_dist is not None and not (self.frontend_dist / "index.html").is_file():
+            raise ValueError(
+                f"SELECTIQ_FRONTEND_DIST={self.frontend_dist} has no index.html. Build the frontend "
+                "first with `npm --prefix frontend run build`."
             )
         return self
 

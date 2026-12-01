@@ -6,7 +6,7 @@ from fastapi import APIRouter, Depends, File, HTTPException, Response, UploadFil
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, ConfigDict, StrictInt
 
-from selectiq.api.dependencies import get_analysis_service, get_project_service
+from selectiq.api.dependencies import get_analysis_service, get_project_service, get_visitor_limits
 from selectiq.application.analysis_service import AnalysisService
 from selectiq.application.project_service import PhotoUpload, ProjectService
 from selectiq.domain.enums import ProcessingState
@@ -170,7 +170,20 @@ def analysis_service() -> AnalysisService:
     return get_analysis_service()
 
 
-@router.post("", response_model=ProjectCreated, status_code=status.HTTP_201_CREATED)
+def limit_new_project() -> None:
+    get_visitor_limits().check_new_project()
+
+
+def limit_ai_request() -> None:
+    get_visitor_limits().check_ai_request()
+
+
+@router.post(
+    "",
+    response_model=ProjectCreated,
+    status_code=status.HTTP_201_CREATED,
+    dependencies=[Depends(limit_new_project)],
+)
 def create_project(service: Annotated[ProjectService, Depends(project_service)]) -> ProjectCreated:
     project = service.create_project()
     return ProjectCreated(projectId=project.id, acceptedCount=0)
@@ -281,7 +294,11 @@ def photo_thumbnail(
     )
 
 
-@router.post("/{project_id}/brief", response_model=PromptTargetResponse)
+@router.post(
+    "/{project_id}/brief",
+    response_model=PromptTargetResponse,
+    dependencies=[Depends(limit_ai_request)],
+)
 def save_prompt_and_target(
     project_id: str,
     request: PromptTargetRequest,
@@ -387,7 +404,11 @@ def get_status(
     )
 
 
-@router.post("/{project_id}/analyze", response_model=AnalysisStarted)
+@router.post(
+    "/{project_id}/analyze",
+    response_model=AnalysisStarted,
+    dependencies=[Depends(limit_ai_request)],
+)
 def analyze_project(
     project_id: str,
     service: Annotated[AnalysisService, Depends(analysis_service)],
@@ -469,6 +490,7 @@ def get_interpretation(
     "/{project_id}/interpretation",
     response_model=InterpretationStarted,
     status_code=status.HTTP_202_ACCEPTED,
+    dependencies=[Depends(limit_ai_request)],
 )
 def start_interpretation(
     project_id: str, service: Annotated[AnalysisService, Depends(analysis_service)]

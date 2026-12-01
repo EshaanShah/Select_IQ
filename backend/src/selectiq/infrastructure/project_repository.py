@@ -64,6 +64,8 @@ class ProjectRepository(Protocol):
 
     def delete_project(self, project_id: str) -> bool: ...
 
+    def visitor_project_ids(self) -> list[str]: ...
+
     def add_photo_if_capacity(self, photo: Photograph, capacity: int) -> bool: ...
 
     def save_prompt_and_target(self, project_id: str, prompt: str, target: int) -> bool: ...
@@ -464,6 +466,12 @@ class SqlProjectRepository:
         return [
             (str(row[0]), row[1], row[2], row[3], int(row[4] or 0)) for row in rows
         ]
+
+    def visitor_project_ids(self) -> list[str]:
+        """B-15: every project a visitor's browser created (operator cleanup after an event)."""
+        with self.session_factory() as session:
+            ids = session.scalars(select(ProjectRow.id).where(ProjectRow.owner_hash.is_not(None)))
+            return [str(project_id) for project_id in ids]
 
     def delete_project(self, project_id: str) -> bool:
         """Delete a project and every dependent row, children first.

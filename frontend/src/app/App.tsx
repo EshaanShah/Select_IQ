@@ -8,6 +8,7 @@ import {
   getProjectStatus,
   listProjects,
   savePromptAndTarget,
+  servedBySharedServer,
   startAnalysis,
   uploadPhotos,
 } from "../shared/api/client";
@@ -380,7 +381,7 @@ export function App() {
             <span>SelectIQ <small>Alpha</small></span>
           </div>
           <div className="topbar-actions">
-            <span className="privacy-status"><i aria-hidden="true" />Private local workspace</span>
+            <span className="privacy-status"><i aria-hidden="true" />{servedBySharedServer ? "Private to this browser" : "Private local workspace"}</span>
             <button className="new-cull" type="button" onClick={startNewCull}>
               Start new cull
             </button>
@@ -447,6 +448,15 @@ export function App() {
             <span>photos accepted</span>
           </div>
         </div>
+
+        <aside className="privacy-notice" role="note" aria-labelledby="privacy-title">
+          <h3 id="privacy-title">Where your photos go</h3>
+          <p>
+            Your photos are stored on the SelectIQ server running this demo until you delete the cull.
+            To interpret your brief, low-resolution contact sheets of the gallery, labeled P01, P02…,
+            are sent to Groq. Original files are never sent.
+          </p>
+        </aside>
 
         <div className="pickers">
           <label className="picker">

@@ -56,6 +56,49 @@ that doesn't exist. The server stores only a SHA-256 hash of the cookie.
 
 Details are in [the B-13 decision](docs/decisions/2026-11-30-b13-visitor-isolation.md).
 
+## Public showcase (B-15)
+
+Visitors open the app on their own phones from a QR code. A team laptop runs it, behind an
+HTTPS tunnel with a **fixed hostname**, so the printed QR code keeps working.
+
+The public address is the team's free ngrok static domain,
+**https://huntress-unloader-pointless.ngrok-free.dev**. It stays the same across restarts, so
+the printed QR code keeps working.
+
+```bash
+scripts/serve_public.sh                   # terminal 1: build the frontend, serve page + API on 127.0.0.1:8000
+ngrok http --url=huntress-unloader-pointless.ngrok-free.dev 8000   # terminal 2: the public HTTPS address
+scripts/clear_showcase.sh                 # after the event: count visitor culls
+scripts/clear_showcase.sh --yes           # ...and delete them (stop the server first)
+```
+
+- **ngrok's warning page.** On the free plan, a phone's first visit shows "You are about to
+  visit…" with a **Visit Site** button. After one tap, ngrok remembers the phone, so tell
+  visitors to tap it (poster or booth).
+- **One origin.** The API serves the built frontend (`SELECTIQ_FRONTEND_DIST`), so the tunnel
+  needs one hostname, the visitor cookie is first-party on iPhone Safari, and no CORS is needed.
+  Reloading `/direction`, `/review` and the other pages works.
+- **Separate showcase data.** `scripts/showcase_env.sh` points the server and the cleanup at
+  `var/showcase/`, so the cleanup never touches your own development culls.
+- **Per-visitor limits** (in memory, one worker): `SELECTIQ_VISITOR_PROJECTS_PER_HOUR` (showcase
+  default 5) and `SELECTIQ_VISITOR_AI_REQUESTS_PER_HOUR` (default 20; saving a brief, analysis,
+  and retrying the interpretation). A visitor over a limit gets HTTP 429 with `Retry-After` and
+  a plain message. Both are off (`0`) outside the showcase script.
+- **Uploads in batches of at most 40 MB**, so 30 phone photos stay under the tunnel's
+  request-size limit (Cloudflare's is 100 MB).
+- **Privacy notice** on the import screen: photos are stored on the server until the cull is
+  deleted, and low-resolution, labeled contact sheets (never originals) are sent to Groq.
+- **Groq key** stays in `.env` on the laptop. It never reaches the browser.
+- **Works on weak venue Wi-Fi:** the showcase loads OpenCLIP's cached weights without
+  contacting Hugging Face (`HF_HUB_OFFLINE=1`). The script stops with instructions if a laptop
+  hasn't downloaded them yet. Run it once with internet: `HF_HUB_OFFLINE=0 scripts/serve_public.sh`.
+- **Load test:** `backend/.venv/bin/python scripts/showcase_load_test.py --base-url
+  https://<tunnel-host> --visitors 5 --photos 20` runs 5 phones' full culls at once and reports
+  per-step and wall-clock times. Use the HTTPS address: the showcase cookie is Secure, so a
+  plain-http client can't send it back.
+
+Details are in [the B-15 decision](docs/decisions/2026-11-30-b15-public-showcase-deployment.md).
+
 ## AI feature analysis
 
 Gallery analysis uses OpenCLIP `ViT-B-32` with the `laion2b_s34b_b79k` checkpoint. The

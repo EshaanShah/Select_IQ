@@ -12,6 +12,8 @@ import type {
 } from "../types";
 
 const apiBaseUrl = import.meta.env.VITE_SELECTIQ_API_URL ?? "http://localhost:8000";
+// B-15: the public demo build sets an empty API URL; the API then serves this page itself.
+export const servedBySharedServer = apiBaseUrl === "";
 // The API identifies each browser by an HttpOnly visitor cookie (B-13). The API runs on a
 // different origin than the page, so every request must opt in to sending it.
 export const withVisitor = (init?: RequestInit): RequestInit => ({ ...init, credentials: "include" });
@@ -32,7 +34,9 @@ export async function apiRequest<T>(path: string, init?: RequestInit): Promise<T
     response = await fetch(`${apiBaseUrl}${path}`, withVisitor(init));
   } catch {
     throw new ApiError(
-      `SelectIQ cannot reach its local API at ${apiBaseUrl}. Start it with scripts/dev.sh and try again.`,
+      apiBaseUrl
+        ? `SelectIQ cannot reach its local API at ${apiBaseUrl}. Start it with scripts/dev.sh and try again.`
+        : "SelectIQ cannot reach its server. Check your connection and try again.",
       0,
     );
   }
@@ -65,7 +69,9 @@ export async function deleteProject(projectId: string): Promise<void> {
     response = await fetch(`${apiBaseUrl}/projects/${projectId}`, withVisitor({ method: "DELETE" }));
   } catch {
     throw new ApiError(
-      `SelectIQ cannot reach its local API at ${apiBaseUrl}. Start it with scripts/dev.sh and try again.`,
+      apiBaseUrl
+        ? `SelectIQ cannot reach its local API at ${apiBaseUrl}. Start it with scripts/dev.sh and try again.`
+        : "SelectIQ cannot reach its server. Check your connection and try again.",
       0,
     );
   }
@@ -85,13 +91,48 @@ export function getProjectStatus(projectId: string): Promise<ProjectStatus> {
   return apiRequest<ProjectStatus>(`/projects/${projectId}/status`);
 }
 
-export function uploadPhotos(projectId: string, files: File[]): Promise<ImportResult> {
-  const formData = new FormData();
-  files.forEach((file) => formData.append("files", file, file.name));
-  return apiRequest<ImportResult>(`/projects/${projectId}/photos`, {
-    method: "POST",
-    body: formData,
-  });
+// B-15: a public tunnel refuses large request bodies (Cloudflare's limit is 100 MB), and 30
+// phone photos can exceed it. Photos are sent in batches of at most 40 MB.
+const uploadBatchBytes = 40 * 1024 * 1024;
+
+function uploadBatches(files: File[]): File[][] {
+  const batches: File[][] = [];
+  let current: File[] = [];
+  let bytes = 0;
+  for (const file of files) {
+    if (current.length > 0 && bytes + file.size > uploadBatchBytes) {
+      batches.push(current);
+      current = [];
+      bytes = 0;
+    }
+    current.push(file);
+    bytes += file.size;
+  }
+  if (current.length > 0) batches.push(current);
+  return batches;
+}
+
+export async function uploadPhotos(projectId: string, files: File[]): Promise<ImportResult> {
+  let combined: ImportResult | null = null;
+  for (const batch of uploadBatches(files)) {
+    const formData = new FormData();
+    batch.forEach((file) => formData.append("files", file, file.name));
+    const result: ImportResult = await apiRequest<ImportResult>(`/projects/${projectId}/photos`, {
+      method: "POST",
+      body: formData,
+    });
+    combined = !combined
+      ? result
+      : {
+          ...result, // the latest gallery totals and limits
+          accepted: [...combined.accepted, ...result.accepted],
+          rejected: [...combined.rejected, ...result.rejected],
+          batchAcceptedCount: combined.batchAcceptedCount + result.batchAcceptedCount,
+          batchRejectedCount: combined.batchRejectedCount + result.batchRejectedCount,
+        };
+  }
+  if (!combined) throw new ApiError("Choose at least one photograph to import.", 0);
+  return combined;
 }
 
 export function savePromptAndTarget(
@@ -160,7 +201,9 @@ export async function downloadExport(projectId: string): Promise<string> {
     response = await fetch(exportUrl(projectId), withVisitor());
   } catch {
     throw new ApiError(
-      `SelectIQ cannot reach its local API at ${apiBaseUrl}. Start it with scripts/dev.sh and try again.`,
+      apiBaseUrl
+        ? `SelectIQ cannot reach its local API at ${apiBaseUrl}. Start it with scripts/dev.sh and try again.`
+        : "SelectIQ cannot reach its server. Check your connection and try again.",
       0,
     );
   }

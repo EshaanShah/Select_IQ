@@ -1,5 +1,6 @@
 from functools import lru_cache
 
+from selectiq.api.limits import VisitorLimits
 from selectiq.application.analysis_service import AnalysisService
 from selectiq.application.comparison_service import ComparisonService
 from selectiq.application.feedback_service import FeedbackService
@@ -39,6 +40,12 @@ def get_settings() -> Settings:
     settings = Settings()
     settings.ensure_runtime_directories()
     return settings
+
+
+@lru_cache
+def get_visitor_limits() -> VisitorLimits:
+    settings = get_settings()
+    return VisitorLimits(settings.visitor_projects_per_hour, settings.visitor_ai_requests_per_hour)
 
 
 @lru_cache

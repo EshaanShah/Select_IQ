@@ -72,6 +72,9 @@ h3 { color: var(--text); }
 .upload-card, .brief-card, .analysis-card, .comparison-card, .interpretation-card { margin-top: 18px; padding: 30px; }
 .card-heading { display: flex; align-items: flex-start; justify-content: space-between; gap: 28px; }
 .card-heading p:not(.section-kicker), .ready p, .analysis-card p:not(.section-kicker), .comparison-card > p:not(.section-kicker) { margin: 0; color: var(--muted); line-height: 1.55; }
+.privacy-notice { margin-top: 18px; padding: 12px 16px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface-soft); color: var(--muted); font-size: 0.875rem; line-height: 1.5; }
+.privacy-notice h3 { margin: 0 0 2px; color: var(--text); font-size: 0.875rem; font-weight: 600; }
+.privacy-notice p { margin: 0; }
 .count { min-width: 124px; padding: 12px 16px; border: 1px solid rgb(167 176 232 / 16%); border-radius: 14px; background: rgb(167 176 232 / 6%); text-align: center; }
 .count strong, .count span { display: block; }
 .count strong { color: var(--accent); font-size: 1.75rem; line-height: 1; }
