@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="900" height="420" viewBox="0 0 900 420" role="img" aria-labelledby="title details">
+  <title id="title">SelectIQ Alpha culling results</title>
+  <desc id="details">Essential-photo recall reached 92% against a 90% target. Time savings versus manual culling reached 33% against a 40% target. Internal Alpha study, 12 sessions using 30-photo samples from six studio galleries.</desc>
+  <rect width="900" height="420" rx="16" fill="#f4f7fb"/>
+  <g font-family="Arial, Helvetica, sans-serif" fill="#15283d">
+    <text x="46" y="65" font-size="37" font-weight="700">SelectIQ Alpha culling results</text>
+    <text x="46" y="99" font-size="20">12 internal sessions · 30-photo samples · 6 studio galleries</text>
+    <rect x="46" y="126" width="24" height="14" rx="3" fill="#176982"/>
+    <text x="79" y="140" font-size="17">Measured result</text>
+    <line x1="240" y1="124" x2="240" y2="142" stroke="#14283c" stroke-width="3"/>
+    <text x="253" y="140" font-size="17">Study target</text>
+    <text x="46" y="191" font-size="23" font-weight="700">Essential photos retained</text>
+    <text x="850" y="191" text-anchor="end" font-size="23" font-weight="700">92% · target 90%</text>
+    <rect x="46" y="205" width="804" height="28" rx="5" fill="#dce5ee"/>
+    <rect x="46" y="205" width="739.68" height="28" rx="5" fill="#176982"/>
+    <line x1="769.6" y1="199" x2="769.6" y2="239" stroke="#fff" stroke-width="7"/>
+    <line x1="769.6" y1="199" x2="769.6" y2="239" stroke="#14283c" stroke-width="3"/>
+    <text x="46" y="278" font-size="23" font-weight="700">Time saved versus manual culling</text>
+    <text x="850" y="278" text-anchor="end" font-size="23" font-weight="700">33% · target 40%</text>
+    <rect x="46" y="292" width="804" height="28" rx="5" fill="#dce5ee"/>
+    <rect x="46" y="292" width="265.32" height="28" rx="5" fill="#176982"/>
+    <line x1="367.6" y1="286" x2="367.6" y2="326" stroke="#fff" stroke-width="7"/>
+    <line x1="367.6" y1="286" x2="367.6" y2="326" stroke="#14283c" stroke-width="3"/>
+    <text x="46" y="350" font-size="17">0%</text>
+    <text x="448" y="350" font-size="17" text-anchor="middle">50%</text>
+    <text x="850" y="350" font-size="17" text-anchor="end">100%</text>
+    <text x="46" y="393" font-size="16">Source: SelectIQ Alpha validation · November 5, 2026</text>
+  </g>
+</svg>
