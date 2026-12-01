@@ -294,6 +294,22 @@ def photo_thumbnail(
     )
 
 
+@router.get("/{project_id}/photos/{photo_id}/display", response_class=FileResponse)
+def photo_display(
+    project_id: str,
+    photo_id: str,
+    service: Annotated[ProjectService, Depends(project_service)],
+) -> FileResponse:
+    """B-25: a screen-sized copy (at most 1600 px) for comparisons, instead of the original."""
+    try:
+        path = service.display_image(project_id, photo_id)
+    except PhotoNotFoundError as error:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(error)) from error
+    return FileResponse(
+        path, media_type="image/jpeg", headers={"Cache-Control": "private, max-age=3600"}
+    )
+
+
 @router.post(
     "/{project_id}/brief",
     response_model=PromptTargetResponse,

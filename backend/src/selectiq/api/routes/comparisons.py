@@ -96,7 +96,7 @@ def next_comparison(
         return ComparisonPhotoResponse(
             photoId=photo.id,
             originalFilename=photo.original_filename,
-            imageUrl=f"/projects/{project_id}/photos/{photo.id}/content",
+            imageUrl=f"/projects/{project_id}/photos/{photo.id}/display",
         )
 
     return NextComparisonResponse(

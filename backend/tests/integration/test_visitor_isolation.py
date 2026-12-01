@@ -196,6 +196,7 @@ def attempts(project_id: str, photo_id: str) -> dict[tuple[str, str], dict]:
         ("POST", "/projects/{project_id}/photos"): {"files": image},
         ("GET", "/projects/{project_id}/photos/{photo_id}/content"): {},
         ("GET", "/projects/{project_id}/photos/{photo_id}/thumbnail"): {},
+        ("GET", "/projects/{project_id}/photos/{photo_id}/display"): {},
         ("POST", "/projects/{project_id}/brief"): {"json": {"prompt": "Only the sunsets.", "target": 2}},
         ("POST", "/projects/{project_id}/analyze"): {},
         ("GET", "/projects/{project_id}/interpretation"): {},

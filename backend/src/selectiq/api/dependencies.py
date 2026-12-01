@@ -100,7 +100,12 @@ def get_analysis_runner() -> GalleryAnalysisRunner:
         settings.reasoner_max_requests_per_project,
         photos_per_request=settings.reasoner_photos_per_request,
     )
-    return GalleryAnalysisRunner(get_repository(), extractor, interpreter)
+    return GalleryAnalysisRunner(
+        get_repository(),
+        extractor,
+        interpreter,
+        prepare_photos=get_project_service().prepare_display_images,
+    )
 
 
 def build_reasoner(settings: Settings) -> BriefReasoner:
