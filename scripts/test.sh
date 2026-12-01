@@ -25,6 +25,7 @@ fi
 
 if [[ -d node_modules ]]; then
   npm run test:e2e
+  npm run test:e2e:beta
 else
   echo "root node_modules is absent; Playwright tests were not run."
 fi

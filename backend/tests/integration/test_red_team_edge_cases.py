@@ -299,6 +299,9 @@ class StubAnalysis:
     def is_busy(self, project_id: str) -> bool:
         return project_id in self.busy
 
+    def active_stage(self, project_id: str) -> str | None:
+        return "running" if self.is_busy(project_id) else None
+
 
 @pytest.fixture
 def analysis() -> StubAnalysis:
