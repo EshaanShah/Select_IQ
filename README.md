@@ -7,6 +7,8 @@ SelectIQ is a local, AI-assisted photo-culling research prototype. The Alpha lea
 - [Authoritative Alpha scope](ALPHA_SCOPE.md)
 - [Product requirements](SelectIQ_PRD.md)
 - [Technical design](SelectIQ_TDD.md)
+- [Technical overview with architecture and selection flow](docs/TECHNICAL_OVERVIEW.md)
+- [Culling quality and performance benchmarks](docs/benchmarks/README.md)
 - [Finalized user stories](SelectIQ_User_Stories.md)
 - [Repository structure](ALPHA_REPO_STRUCTURE.md)
 - [Guided Alpha demo and test script](docs/demo/ALPHA_DEMO_GUIDE.md)

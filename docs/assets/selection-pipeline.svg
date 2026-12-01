@@ -1,0 +1,43 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1400" height="690" viewBox="0 0 1400 690" role="img" aria-labelledby="title desc">
+  <title id="title">SelectIQ analysis and selection pipeline</title>
+  <desc id="desc">Flow chart from validated uploads through OpenCLIP and Groq signals, pairwise preference learning, normalized scoring, and the exact K proposal.</desc>
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#0f172a"/><stop offset="1" stop-color="#1e293b"/></linearGradient>
+    <filter id="shadow" x="-20%" y="-20%" width="140%" height="140%"><feDropShadow dx="0" dy="7" stdDeviation="8" flood-opacity=".3"/></filter>
+    <marker id="a" markerWidth="9" markerHeight="9" refX="7" refY="4.5" orient="auto"><path d="M0 0L9 4.5L0 9Z" fill="#93c5fd"/></marker>
+    <style>
+      text{font-family:Inter,ui-sans-serif,system-ui,-apple-system,sans-serif;fill:#e5eefb}.title{font-size:30px;font-weight:750}.sub{font-size:14px;fill:#9fb0c8}.head{font-size:17px;font-weight:700}.body{font-size:13px;fill:#cbd5e1}.box{fill:#213047;stroke:#526a88;stroke-width:1.4}.flow{fill:none;stroke:#93c5fd;stroke-width:2.5;marker-end:url(#a)}
+    </style>
+  </defs>
+  <rect width="1400" height="690" rx="24" fill="url(#bg)"/>
+  <text x="55" y="58" class="title">Analysis → learning → deterministic selection</text>
+  <text x="55" y="86" class="sub">Three independent signals become one traceable, target-sized proposal</text>
+
+  <g filter="url(#shadow)"><rect x="55" y="145" width="190" height="112" rx="16" class="box"/><text x="78" y="181" class="head">Validated gallery</text><text x="78" y="208" class="body">JPEG decode + limits</text><text x="78" y="231" class="body">SHA-256 + atomic store</text></g>
+  <g filter="url(#shadow)"><rect x="300" y="145" width="205" height="112" rx="16" fill="#164044" stroke="#2dd4bf"/><text x="324" y="181" class="head">OpenCLIP</text><text x="324" y="208" class="body">Normalized image vectors</text><text x="324" y="231" class="body">MPS or CPU · cached</text></g>
+  <path d="M245 201H290" class="flow"/>
+
+  <g filter="url(#shadow)"><rect x="580" y="112" width="235" height="90" rx="16" fill="#263953" stroke="#60a5fa"/><text x="604" y="146" class="head">Prompt relevance</text><text x="604" y="173" class="body">cos(image, brief)</text></g>
+  <g filter="url(#shadow)"><rect x="580" y="240" width="235" height="112" rx="16" fill="#382d50" stroke="#c084fc"/><text x="604" y="276" class="head">AI guidance</text><text x="604" y="303" class="body">favor similarity − avoid</text><text x="604" y="326" class="body">± validated note effect</text></g>
+  <g filter="url(#shadow)"><rect x="580" y="390" width="235" height="112" rx="16" fill="#45351e" stroke="#fbbf24"/><text x="604" y="426" class="head">Personal preference</text><text x="604" y="453" class="body">logistic regression over</text><text x="604" y="476" class="body">winner − loser vectors</text></g>
+
+  <path d="M505 181C540 181 540 157 570 157" class="flow"/>
+  <path d="M505 201C545 201 538 296 570 296" class="flow"/>
+  <path d="M505 221C540 221 538 446 570 446" class="flow"/>
+
+  <g filter="url(#shadow)"><rect x="300" y="300" width="205" height="112" rx="16" class="box"/><text x="324" y="336" class="head">Creative brief</text><text x="324" y="363" class="body">local + AI screening</text><text x="324" y="386" class="body">same text encoder</text></g>
+  <path d="M505 345C540 345 535 177 570 177" class="flow"/>
+  <path d="M505 365H570" class="flow"/>
+
+  <g filter="url(#shadow)"><rect x="300" y="472" width="205" height="112" rx="16" class="box"/><text x="324" y="508" class="head">A/B choices</text><text x="324" y="535" class="body">unused balanced pairs</text><text x="324" y="558" class="body">persistent winner/loser</text></g>
+  <path d="M505 528C545 528 538 466 570 466" class="flow"/>
+
+  <g filter="url(#shadow)"><rect x="890" y="205" width="215" height="225" rx="18" fill="#1d3a4b" stroke="#38bdf8"/><text x="916" y="246" class="head">Normalize + weight</text><text x="916" y="280" class="body">min-max each signal</text><text x="916" y="307" class="body">relevance × 1.0</text><text x="916" y="334" class="body">guidance × 1.0</text><text x="916" y="361" class="body">preference × evidence</text><rect x="916" y="383" width="164" height="25" rx="12" fill="#123044"/><text x="930" y="400" font-size="12" fill="#bae6fd">missing ⇒ zero</text></g>
+  <path d="M815 157C855 157 845 260 880 260" class="flow"/><path d="M815 296H880" class="flow"/><path d="M815 446C855 446 845 376 880 376" class="flow"/>
+
+  <g filter="url(#shadow)"><rect x="1175" y="235" width="170" height="165" rx="20" fill="#164e3d" stroke="#4ade80" stroke-width="2"/><text x="1201" y="274" class="head">Exact-K proposal</text><text x="1201" y="307" class="body">sum contributions</text><text x="1201" y="334" class="body">stable tie-break</text><text x="1201" y="361" class="body">persist provenance</text></g>
+  <path d="M1105 317H1165" class="flow"/>
+
+  <path d="M95 625H1305" stroke="#42546d" stroke-width="1"/>
+  <text x="95" y="655" class="sub">Fallbacks preserve useful evidence: Groq failure removes guidance; failed image analysis excludes only that photo; no comparisons keeps preference neutral.</text>
+</svg>
