@@ -14,9 +14,13 @@ type ProposalPanelProps = {
   projectId: string;
   savedTarget: number | null;
   onProposal?: (proposal: Proposal) => void;
+  /** Comparison choices made so far; a proposal made with fewer is remade automatically. */
+  comparisonsCompleted?: number;
 };
 
-export function ProposalPanel({ projectId, savedTarget, onProposal }: ProposalPanelProps) {
+// B-23c (#58): the proposal is made automatically when the review opens. A button appears
+// only when the visitor is needed: to retry a failure, or after changing the target.
+export function ProposalPanel({ projectId, savedTarget, onProposal, comparisonsCompleted }: ProposalPanelProps) {
   const [proposal, setProposal] = useState<Proposal | null>(null);
 
   useEffect(() => {
@@ -29,34 +33,51 @@ export function ProposalPanel({ projectId, savedTarget, onProposal }: ProposalPa
   const [exporting, setExporting] = useState(false);
   const [exportMessage, setExportMessage] = useState<string | null>(null);
   const [exportError, setExportError] = useState<string | null>(null);
+  const [generateFailed, setGenerateFailed] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
-    setLoading(true);
-    getProposal(projectId)
-      .then((existing) => {
-        if (!cancelled && existing) setProposal(existing);
-      })
-      .catch((reason: unknown) => {
-        if (!cancelled) setError(messageFrom(reason, "The saved proposal could not be loaded."));
-      })
-      .finally(() => {
-        if (!cancelled) setLoading(false);
-      });
+    void loadOrGenerate(() => cancelled);
     return () => {
       cancelled = true;
     };
-  }, [projectId]);
+  }, [projectId, comparisonsCompleted, savedTarget]);
 
-  async function generate() {
+  async function loadOrGenerate(cancelled: () => boolean = () => false) {
+    setLoading(true);
+    setError(null);
+    setGenerateFailed(false);
+    try {
+      const existing = await getProposal(projectId);
+      if (cancelled()) return;
+      if (existing) setProposal(existing);
+      const stale =
+        existing !== null &&
+        comparisonsCompleted !== undefined &&
+        existing.provenance.comparisonsUsed < comparisonsCompleted;
+      if ((existing === null || stale) && savedTarget !== null) await generate(cancelled);
+    } catch (reason) {
+      if (cancelled()) return;
+      setGenerateFailed(true);
+      setError(messageFrom(reason, "The saved proposal could not be loaded."));
+    } finally {
+      if (!cancelled()) setLoading(false);
+    }
+  }
+
+  async function generate(cancelled: () => boolean = () => false) {
     setBusy(true);
     setError(null);
+    setGenerateFailed(false);
     try {
-      setProposal(await generateProposal(projectId));
+      const generated = await generateProposal(projectId);
+      if (!cancelled()) setProposal(generated);
     } catch (reason) {
+      if (cancelled()) return;
+      setGenerateFailed(true);
       setError(messageFrom(reason, "The proposal could not be generated."));
     } finally {
-      setBusy(false);
+      if (!cancelled()) setBusy(false);
     }
   }
 
@@ -91,29 +112,33 @@ export function ProposalPanel({ projectId, savedTarget, onProposal }: ProposalPa
       <div className="card-heading">
         <div>
           <p className="section-kicker">05 · Review and export</p>
-          <h2 id="proposal-title">Generate a proposal</h2>
+          <h2 id="proposal-title">Your proposal</h2>
           <p>SelectIQ ranks every accepted photograph and proposes exactly your target count.</p>
         </div>
       </div>
 
       <div className="target-row">
-        <p className="target-summary">
+        <p className="target-summary" role="status">
           {savedTarget === null
-            ? "Save your creative brief and target above to generate a proposal."
-            : `Target: ${savedTarget} ${savedTarget === 1 ? "photograph" : "photographs"}, from your saved brief.`}
+            ? "Write your creative brief and target to get a proposal."
+            : busy
+              ? "Making your proposal…"
+              : `Target: ${savedTarget} ${savedTarget === 1 ? "photograph" : "photographs"}, from your saved brief.`}
         </p>
-        <button
-          className="submit"
-          type="button"
-          onClick={generate}
-          disabled={busy || loading || savedTarget === null}
-        >
-          {busy ? "Generating…" : "Generate proposal"}
-        </button>
+        {generateFailed && (
+          <button className="submit" type="button" onClick={() => void loadOrGenerate()} disabled={busy || loading}>
+            Try again
+          </button>
+        )}
+        {!generateFailed && proposal !== null && savedTarget !== null && proposal.targetCount !== savedTarget && (
+          <button className="submit" type="button" onClick={() => void generate()} disabled={busy || loading}>
+            {busy ? "Updating…" : "Update proposal"}
+          </button>
+        )}
       </div>
-      {proposal && savedTarget !== null && proposal.targetCount !== savedTarget && (
+      {proposal !== null && savedTarget !== null && proposal.targetCount !== savedTarget && (
         <p className="hint">
-          Your saved target is now {savedTarget}. Generate again to update this proposal.
+          Your saved target is now {savedTarget}. Update the proposal to match it.
         </p>
       )}
       {error && <p className="error" role="alert">{error}</p>}
