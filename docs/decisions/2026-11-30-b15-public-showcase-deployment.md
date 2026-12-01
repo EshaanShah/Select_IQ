@@ -1,6 +1,6 @@
 # B-15: A public showcase reachable by QR code
 
-**Date:** 2026-11-30 · **Issue:** #44 · **Status:** implemented; tunnel and Groq tier still to choose
+**Date:** 2026-11-30 · **Issue:** #44 · **Status:** complete
 
 ## Problem
 
@@ -161,7 +161,17 @@ Briefs took up to 21 s because brief screening calls Groq, which the burst had a
 - Over the internet, **upload time** becomes visible for real phone photos: about 1 s per 2 MB on this connection. Visitors' cellular uploads may be slower.
 - Free-plan ngrok monthly traffic caps apply. Check the dashboard after the dress rehearsal (#51).
 
-## Still to decide
+## Event-day service decisions
 
-- **Tunnel:** decided, an ngrok free static domain (see above).
-- **Groq tier for the event day.** See the load-test result above.
+- **Tunnel:** use the team's free ngrok static domain (see above).
+- **Groq tier:** stay on the free tier for the showcase. The public-tunnel load test completed
+  5 of 5 simultaneous 20-photo culls without a failed request, and B-12 pacing already waits
+  through provider rate limits instead of losing work. Paying would shorten some Groq waits,
+  but it would not remove the laptop's serial OpenCLIP queue, which is the other major source
+  of delay. The team therefore avoids a new event-day dependency and cost that the measured
+  workload does not require.
+
+At the #51 dress rehearsal, rerun the same five-visitor load test and check the Groq and ngrok
+dashboards. Reconsider the tier only if the free service no longer completes all five culls or
+the provider wait materially exceeds the measured 238-second slowest visitor. The visible
+OpenCLIP-only fallback remains the event-day recovery path if Groq is unavailable.
